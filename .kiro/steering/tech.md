@@ -52,6 +52,12 @@ Exit codes for `revenant fix`: `0` when the fix was printed or applied, `2` on a
 - Commit after each completed task in `tasks.md`, with a message that names the task and what it did, for example `Task 1.5: parse requirements.md into Requirement models`.
 - Never change git config.
 
+## Commands
+
+- Set up: `py -3.11 -m venv .venv`, then `.venv\Scripts\python.exe -m pip install -e ".[dev]"`.
+- Test: `.venv\Scripts\python.exe -m pytest`.
+- Run: `.venv\Scripts\revenant.exe --help`, or `.venv\Scripts\python.exe -m revenant --help`.
+
 ## Output formats
 
 - JSON for machines.
@@ -61,6 +67,7 @@ Exit codes for `revenant fix`: `0` when the fix was printed or applied, `2` on a
 
 Keep dependencies minimal. Every new dependency needs a one-line justification in this list. Add the line in the same change that adds the dependency.
 
+- `hatchling` (build): builds the package from `src/` and supports `pip install -e`.
 - `pydantic` (v2): data models.
 - `typer`: CLI.
 - `pytest` (dev): test runner.

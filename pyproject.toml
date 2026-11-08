@@ -1,0 +1,33 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "revenant"
+dynamic = ["version"]
+description = "Living specs for Kiro: deterministic drift detection between Kiro specs and Python code."
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.7,<3",
+    "typer>=0.12",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "hypothesis>=6.100",
+    "fastapi>=0.110",
+]
+
+[project.scripts]
+revenant = "revenant.cli:app"
+
+[tool.hatch.version]
+path = "src/revenant/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/revenant"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib"

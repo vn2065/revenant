@@ -13,7 +13,7 @@ Working rules for every task:
 
 - [ ] 1. Slice 1 (target: Nov 11): parse specs, read `@implements` tags, detect signature drift, report in Markdown
 
-- [ ] 1.1 Set up the project
+- [x] 1.1 Set up the project
   - Use the installed Python 3.11 (`py -3.11`). No new Python install is needed.
   - Create `pyproject.toml`: `requires-python = ">=3.11"`, the `hatchling` build backend, runtime dependencies `pydantic` (v2) and `typer`, a `dev` extra with `pytest`, `hypothesis` and `fastapi`, and a `revenant` console script pointing at `revenant.cli:app`.
   - Add `hatchling` to the dependency list in `tech.md` with a one-line justification.
