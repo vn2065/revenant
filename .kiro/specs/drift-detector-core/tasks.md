@@ -27,7 +27,7 @@ Working rules for every task:
   - Tests in `tests/test_models.py`: models are immutable, round-trip through `model_dump_json` and `model_validate_json`, and enum values serialise as the status words.
   - _Requirements: 10.1, 14.2, 14.5_
 
-- [ ] 1.3 Write the runtime module
+- [x] 1.3 Write the runtime module
   - `runtime.py`: `implements(*requirement_ids)` validates each ID against the qualified pattern (compiled with `re.ASCII`), stores the IDs on the object as `__revenant_requirements__`, and returns the same object.
   - Tag the classes in `models.py` with `@implements`, using the IDs of their `Implements:` lines in the design. Task 1.2 could not tag them, because `implements` is written in this task.
   - Tests in `tests/test_runtime.py`: it returns the same object for functions and classes; it raises `ValueError` for no IDs and for malformed IDs, including a non-ASCII digit; and a subprocess that imports `revenant.runtime` loads no `pydantic` or `typer`.

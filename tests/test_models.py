@@ -10,6 +10,7 @@ from hypothesis import strategies as st
 from pydantic import BaseModel, ValidationError
 
 from revenant import models
+from revenant.runtime import REQUIREMENTS_ATTRIBUTE
 from revenant.models import (
     ClassShape,
     CodeElement,
@@ -107,6 +108,53 @@ def test_class_matches_its_design_declaration(class_name: str) -> None:
 
 def test_module_defines_exactly_the_declared_types() -> None:
     assert {model.__name__ for model in MODEL_TYPES} | {enum.__name__ for enum in ENUM_TYPES} == set(DESIGN_CLASSES)
+
+
+# Tags: each class carries the IDs of its design block's `Implements:` line.
+
+
+def design_requirement_ids_by_class() -> dict[str, tuple[str, ...]]:
+    lines = DESIGN_FILE.read_text(encoding="utf-8").replace("\r\n", "\n").split("\n")
+    index = lines.index("## Interfaces") + 1
+    pending: tuple[str, ...] = ()
+    ids_by_class: dict[str, tuple[str, ...]] = {}
+    while not lines[index].startswith("## "):
+        line = lines[index]
+        if line.startswith("Implements:"):
+            pending = tuple(part.strip() for part in line.removeprefix("Implements:").split(","))
+        elif line == "```python":
+            end = lines.index("```", index + 1)
+            for node in ast.parse("\n".join(lines[index + 1 : end])).body:
+                if isinstance(node, ast.ClassDef):
+                    ids_by_class[node.name] = pending
+            index = end
+        index += 1
+    return ids_by_class
+
+
+DESIGN_REQUIREMENT_IDS = design_requirement_ids_by_class()
+
+
+def expected_tag(class_name: str) -> tuple[str, ...]:
+    return tuple(f"drift-detector-core/{requirement_id}" for requirement_id in DESIGN_REQUIREMENT_IDS[class_name])
+
+
+@pytest.mark.parametrize("class_name", sorted(DESIGN_CLASSES))
+def test_class_records_its_design_requirement_ids(class_name: str) -> None:
+    assert expected_tag(class_name)
+    assert vars(getattr(models, class_name)).get(REQUIREMENTS_ATTRIBUTE) == expected_tag(class_name)
+
+
+@pytest.mark.parametrize("class_name", sorted(DESIGN_CLASSES))
+def test_class_tag_is_a_single_implements_call_with_string_literals(class_name: str) -> None:
+    decorators = MODULE_CLASSES[class_name].decorator_list
+
+    assert len(decorators) == 1
+    call = decorators[0]
+    assert isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "implements"
+    assert not call.keywords
+    assert all(isinstance(argument, ast.Constant) and isinstance(argument.value, str) for argument in call.args)
+    assert tuple(argument.value for argument in call.args) == expected_tag(class_name)  # type: ignore[attr-defined]
 
 
 # Configuration: frozen, unknown fields forbidden, direct BaseModel subclasses.

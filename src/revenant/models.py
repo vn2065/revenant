@@ -2,7 +2,8 @@
 
 Every model here is declared in the Interfaces section of
 `.kiro/specs/drift-detector-core/design.md`, with the same field order, annotations and
-defaults. `tests/test_models.py` checks that the two stay in step.
+defaults. Each class is tagged with the requirement IDs of its `Implements:` line there.
+`tests/test_models.py` checks that the two stay in step.
 
 Conventions:
 
@@ -19,12 +20,15 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict
 
+from revenant.runtime import implements
+
 MODEL_CONFIG = ConfigDict(frozen=True, extra="forbid")
 
 
 # Status vocabulary and severities.
 
 
+@implements("drift-detector-core/REQ-10.1", "drift-detector-core/REQ-14.5")
 class Status(StrEnum):
     ALIVE = "ALIVE"
     HAUNTED = "HAUNTED"
@@ -32,6 +36,7 @@ class Status(StrEnum):
     GHOST = "GHOST"
 
 
+@implements("drift-detector-core/REQ-10.1", "drift-detector-core/REQ-14.5")
 class Severity(StrEnum):
     HIGH = "high"
     MEDIUM = "medium"
@@ -42,6 +47,7 @@ class Severity(StrEnum):
 # Difference kinds, which fix severity.
 
 
+@implements("drift-detector-core/REQ-10.4", "drift-detector-core/REQ-10.5")
 class DifferenceKind(StrEnum):
     NAME = "name"
     PARAMETER_MISSING_IN_CODE = "parameter_missing_in_code"
@@ -64,6 +70,7 @@ class DifferenceKind(StrEnum):
 # round-trip equality compares shape only.
 
 
+@implements("drift-detector-core/REQ-4.4", "drift-detector-core/REQ-7.1", "drift-detector-core/REQ-7.2")
 class ParameterKind(StrEnum):
     POSITIONAL_ONLY = "positional_only"
     POSITIONAL_OR_KEYWORD = "positional_or_keyword"
@@ -72,6 +79,7 @@ class ParameterKind(StrEnum):
     VAR_KEYWORD = "var_keyword"
 
 
+@implements("drift-detector-core/REQ-4.4", "drift-detector-core/REQ-7.1", "drift-detector-core/REQ-7.2")
 class Parameter(BaseModel):
     model_config = MODEL_CONFIG
 
@@ -81,6 +89,7 @@ class Parameter(BaseModel):
     default: str | None = None
 
 
+@implements("drift-detector-core/REQ-4.4", "drift-detector-core/REQ-7.1", "drift-detector-core/REQ-7.2")
 class FunctionSignature(BaseModel):
     model_config = MODEL_CONFIG
 
@@ -90,11 +99,13 @@ class FunctionSignature(BaseModel):
     is_async: bool = False
 
 
+@implements("drift-detector-core/REQ-4.4", "drift-detector-core/REQ-7.1", "drift-detector-core/REQ-7.2")
 class ModelKind(StrEnum):
     PYDANTIC = "pydantic"
     DATACLASS = "dataclass"
 
 
+@implements("drift-detector-core/REQ-4.4", "drift-detector-core/REQ-7.1", "drift-detector-core/REQ-7.2")
 class ModelField(BaseModel):
     model_config = MODEL_CONFIG
 
@@ -105,6 +116,7 @@ class ModelField(BaseModel):
     default_factory: str | None = None
 
 
+@implements("drift-detector-core/REQ-4.4", "drift-detector-core/REQ-7.1", "drift-detector-core/REQ-7.2")
 class ModelSchema(BaseModel):
     model_config = MODEL_CONFIG
 
@@ -112,6 +124,7 @@ class ModelSchema(BaseModel):
     fields: tuple[ModelField, ...] = ()
 
 
+@implements("drift-detector-core/REQ-4.4", "drift-detector-core/REQ-7.1", "drift-detector-core/REQ-7.2")
 class ClassShape(BaseModel):
     model_config = MODEL_CONFIG
 
@@ -123,6 +136,7 @@ class ClassShape(BaseModel):
 # Spec model.
 
 
+@implements("drift-detector-core/REQ-1.4", "drift-detector-core/REQ-2.4")
 class Location(BaseModel):
     model_config = MODEL_CONFIG
 
@@ -130,6 +144,7 @@ class Location(BaseModel):
     line: int
 
 
+@implements("drift-detector-core/REQ-1.4", "drift-detector-core/REQ-2.4")
 class Criterion(BaseModel):
     model_config = MODEL_CONFIG
 
@@ -138,6 +153,7 @@ class Criterion(BaseModel):
     location: Location
 
 
+@implements("drift-detector-core/REQ-1.4", "drift-detector-core/REQ-2.4")
 class Requirement(BaseModel):
     model_config = MODEL_CONFIG
 
@@ -148,6 +164,7 @@ class Requirement(BaseModel):
     location: Location
 
 
+@implements("drift-detector-core/REQ-1.4", "drift-detector-core/REQ-2.4")
 class InterfaceDeclaration(BaseModel):
     model_config = MODEL_CONFIG
 
@@ -160,6 +177,7 @@ class InterfaceDeclaration(BaseModel):
     block_last_line: int
 
 
+@implements("drift-detector-core/REQ-1.4", "drift-detector-core/REQ-2.4")
 class Spec(BaseModel):
     model_config = MODEL_CONFIG
 
@@ -171,6 +189,7 @@ class Spec(BaseModel):
 # Code model.
 
 
+@implements("drift-detector-core/REQ-3.5", "drift-detector-core/REQ-3.6", "drift-detector-core/REQ-4.4")
 class SpecReference(BaseModel):
     model_config = MODEL_CONFIG
 
@@ -179,6 +198,7 @@ class SpecReference(BaseModel):
     location: Location
 
 
+@implements("drift-detector-core/REQ-3.5", "drift-detector-core/REQ-3.6", "drift-detector-core/REQ-4.4")
 class CodeElement(BaseModel):
     model_config = MODEL_CONFIG
 
@@ -192,11 +212,23 @@ class CodeElement(BaseModel):
 # Findings and fix proposals.
 
 
+@implements(
+    "drift-detector-core/REQ-10.1",
+    "drift-detector-core/REQ-10.7",
+    "drift-detector-core/REQ-11.1",
+    "drift-detector-core/REQ-11.3",
+)
 class Direction(StrEnum):
     SPEC = "spec"
     CODE = "code"
 
 
+@implements(
+    "drift-detector-core/REQ-10.1",
+    "drift-detector-core/REQ-10.7",
+    "drift-detector-core/REQ-11.1",
+    "drift-detector-core/REQ-11.3",
+)
 class Difference(BaseModel):
     model_config = MODEL_CONFIG
 
@@ -206,6 +238,12 @@ class Difference(BaseModel):
     code_value: str | None = None
 
 
+@implements(
+    "drift-detector-core/REQ-10.1",
+    "drift-detector-core/REQ-10.7",
+    "drift-detector-core/REQ-11.1",
+    "drift-detector-core/REQ-11.3",
+)
 class FixProposal(BaseModel):
     model_config = MODEL_CONFIG
 
@@ -216,6 +254,12 @@ class FixProposal(BaseModel):
     notes: tuple[str, ...] = ()
 
 
+@implements(
+    "drift-detector-core/REQ-10.1",
+    "drift-detector-core/REQ-10.7",
+    "drift-detector-core/REQ-11.1",
+    "drift-detector-core/REQ-11.3",
+)
 class Finding(BaseModel):
     model_config = MODEL_CONFIG
 
@@ -235,6 +279,7 @@ class Finding(BaseModel):
 # Report.
 
 
+@implements("drift-detector-core/REQ-14.2", "drift-detector-core/REQ-13.8")
 class ErrorKind(StrEnum):
     DISCOVERY = "discovery"
     ENCODING = "encoding"
@@ -246,6 +291,7 @@ class ErrorKind(StrEnum):
     INTERNAL = "internal"
 
 
+@implements("drift-detector-core/REQ-14.2", "drift-detector-core/REQ-13.8")
 class ScanError(BaseModel):
     model_config = MODEL_CONFIG
 
@@ -254,6 +300,7 @@ class ScanError(BaseModel):
     location: Location | None = None
 
 
+@implements("drift-detector-core/REQ-14.2", "drift-detector-core/REQ-13.8")
 class Summary(BaseModel):
     model_config = MODEL_CONFIG
 
@@ -265,6 +312,7 @@ class Summary(BaseModel):
     untraced_requirements: tuple[str, ...] = ()
 
 
+@implements("drift-detector-core/REQ-14.2", "drift-detector-core/REQ-13.8")
 class Report(BaseModel):
     model_config = MODEL_CONFIG
 
@@ -278,6 +326,12 @@ class Report(BaseModel):
 # Project reading.
 
 
+@implements(
+    "drift-detector-core/REQ-4.1",
+    "drift-detector-core/REQ-4.2",
+    "drift-detector-core/REQ-4.7",
+    "drift-detector-core/REQ-15.1",
+)
 class SourceFile(BaseModel):
     model_config = MODEL_CONFIG
 
@@ -290,6 +344,12 @@ class SourceFile(BaseModel):
 # Pairing.
 
 
+@implements(
+    "drift-detector-core/REQ-5.1",
+    "drift-detector-core/REQ-5.6",
+    "drift-detector-core/REQ-6.1",
+    "drift-detector-core/REQ-7.3",
+)
 class Pairing(BaseModel):
     model_config = MODEL_CONFIG
 
@@ -300,6 +360,12 @@ class Pairing(BaseModel):
 # Fixes.
 
 
+@implements(
+    "drift-detector-core/REQ-11.1",
+    "drift-detector-core/REQ-11.2",
+    "drift-detector-core/REQ-12.3",
+    "drift-detector-core/REQ-12.4",
+)
 class FixPlan(BaseModel):
     model_config = MODEL_CONFIG
 
@@ -311,6 +377,7 @@ class FixPlan(BaseModel):
 # Engine.
 
 
+@implements("drift-detector-core/REQ-13.1", "drift-detector-core/REQ-12.2")
 class ScanResult(BaseModel):
     model_config = MODEL_CONFIG
 
