@@ -2,6 +2,8 @@
 
 The plan is organised as vertical slices. Each slice ships its own tests, including the property tests that slice needs, and ends with a CLI run you can demo. Task 2 adds a save hook right after Slice 1, and the hook then runs on this repo for every later slice.
 
+Target dates (2026): Slice 1 by Nov 11, Slice 2 by Nov 13, Slice 3 by Nov 15, Slice 4 by Nov 17, Slice 5 by Nov 18. The save hook (task 2) has no date of its own; it comes straight after Slice 1.
+
 Working rules for every task:
 
 - Run `pytest` before finishing the task. All tests must pass.
@@ -9,14 +11,14 @@ Working rules for every task:
 - Tag new code in `src/revenant/` with qualified IDs, for example `@implements("drift-detector-core/REQ-6.1")`. Qualified IDs are required because `drift-detector-hardening` also defines `REQ-1` to `REQ-4`. Each tagged declaration then moves from DEAD to ALIVE in the save hook's summary.
 - Never touch the seeded drift on the `haunted` branch (see `examples.md`).
 
-- [ ] 1. Slice 1: parse specs, read `@implements` tags, detect signature drift, report in Markdown
+- [ ] 1. Slice 1 (target: Nov 11): parse specs, read `@implements` tags, detect signature drift, report in Markdown
 
 - [ ] 1.1 Set up the project
-  - Install Python 3.12. This machine has only 3.11 and 3.7 (`py -0p`).
-  - Create `pyproject.toml`: `requires-python = ">=3.12"`, the `hatchling` build backend, runtime dependencies `pydantic` (v2) and `typer`, a `dev` extra with `pytest`, `hypothesis` and `fastapi`, and a `revenant` console script pointing at `revenant.cli:app`.
+  - Use the installed Python 3.11 (`py -3.11`). No new Python install is needed.
+  - Create `pyproject.toml`: `requires-python = ">=3.11"`, the `hatchling` build backend, runtime dependencies `pydantic` (v2) and `typer`, a `dev` extra with `pytest`, `hypothesis` and `fastapi`, and a `revenant` console script pointing at `revenant.cli:app`.
   - Add `hatchling` to the dependency list in `tech.md` with a one-line justification.
   - Create `src/revenant/__init__.py` with `__version__`, `src/revenant/__main__.py` so `python -m revenant` works, the empty packages from `structure.md`, `tests/`, and a `.gitignore` for `.venv/`, `__pycache__/`, `.pytest_cache/`, `.hypothesis/` and `*.egg-info/`.
-  - Create `.venv` with Python 3.12 and install the project in editable mode with the `dev` extra.
+  - Create `.venv` with `py -3.11 -m venv .venv` and install the project in editable mode with the `dev` extra.
   - Demo: `revenant --help` lists `scan` and `fix`, and `pytest` runs.
   - _Requirements: 13.1_
 
@@ -100,7 +102,7 @@ Working rules for every task:
   - From here on, keep the hook on while working on this repository, and check its summary after each task.
   - _Requirements: 13.1, 14.3_
 
-- [ ] 3. Slice 2: schema drift, DEAD, GHOST, UNTRACED, comment tags, JSON report
+- [ ] 3. Slice 2 (target: Nov 13): schema drift, DEAD, GHOST, UNTRACED, comment tags, JSON report
 
 - [ ] 3.1 Extract model fields
   - Extend `extract_class`: Pydantic and dataclass detection, field rules (`ClassVar`, `_` names and `model_config` skipped), and the default and default-factory table.
@@ -143,7 +145,7 @@ Working rules for every task:
   - Run `revenant scan <copy> --format json` and `--format md`: one finding of each kind, UNTRACED 1, exit 1. With `--fail-on GHOST`, the run still exits 1. With `--fail-on HAUNTED` after the HAUNTED change is reverted, it exits 0.
   - _Requirements: 13.6, 13.7, 14.1, 14.3_
 
-- [ ] 4. Slice 3: code-direction fixes with verification
+- [ ] 4. Slice 3 (target: Nov 15): code-direction fixes with verification
 
 - [ ] 4.1 Render signatures and classes
   - `code_scanner/rendering.py`: one-line and wrapped signatures, `/` and `*` markers, and field lines for Pydantic models and dataclasses.
@@ -179,7 +181,7 @@ Working rules for every task:
   - In a temporary copy of candy_ledger with one signature drift: `revenant fix <id> --direction code --path <copy>` prints a diff. `git apply` it inside the copy, scan again: ALIVE, exit 0.
   - _Requirements: 11.5, 12.2_
 
-- [ ] 5. Slice 4: spec-direction fixes and `fix --apply`
+- [ ] 5. Slice 4 (target: Nov 17): spec-direction fixes and `fix --apply`
 
 - [ ] 5.1 Build and verify spec-direction proposals
   - `fixes/proposals.py`, `spec` direction: patch the block's Python text, splice it back between the fences in `design.md`, re-extract, and require equality with the code.
@@ -200,7 +202,7 @@ Working rules for every task:
   - In a temporary copy of candy_ledger with one signature drift and one schema drift: fix the first with `--direction spec --apply` and the second with `--direction code --apply`, then scan: only ALIVE findings, exit 0.
   - _Requirements: 11.5, 12.3_
 
-- [ ] 6. Slice 5: haunted branch, seeded drift, end-to-end tests, remaining property tests
+- [ ] 6. Slice 5 (target: Nov 18): haunted branch, seeded drift, end-to-end tests, remaining property tests
 
 - [ ] 6.1 Write SEEDED_DRIFT.md
   - On the main branch, write `examples/candy_ledger/SEEDED_DRIFT.md` listing the four drifts to be seeded on `haunted` and the finding ID, status and severity each must produce.

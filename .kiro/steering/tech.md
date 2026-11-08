@@ -6,7 +6,7 @@ inclusion: always
 
 ## Stack
 
-Python 3.12, with Pydantic v2 for models, Typer for the CLI, and pytest + Hypothesis for tests.
+Python 3.11 or later (`requires-python = ">=3.11"`), with Pydantic v2 for models, Typer for the CLI, and pytest + Hypothesis for tests. 3.11 is the floor because the models use `enum.StrEnum`, added in 3.11. Development uses the installed Python 3.11.
 
 ## Deterministic detection
 
@@ -17,6 +17,7 @@ Python 3.12, with Pydantic v2 for models, Typer for the CLI, and pytest + Hypoth
 ## Parsing
 
 - Parse code with the standard library `ast` module. `ast` drops comments, so find `# spec:` comments with the standard library `tokenize` module.
+- From Python 3.12, `tokenize` splits an f-string into several tokens instead of one `STRING` token. Code that walks tokens must work with both forms.
 - Parse spec markdown with a small hand-written parser. No heavy dependencies, so no third-party markdown library.
 
 ## Spec tags
