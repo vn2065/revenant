@@ -49,7 +49,6 @@ Exit codes for `revenant fix`: `0` when the fix was printed or applied, `2` on a
 ## Git
 
 - Commit after each completed task in `tasks.md`, with a message that names the task and what it did, for example `Task 1.5: parse requirements.md into Requirement models`.
-- The only author is the one in git config (Vishwa). Never add `Co-authored-by` lines, or Kiro or AI attribution, to commits.
 - Never change git config.
 
 ## Output formats
