@@ -1,0 +1,227 @@
+# Implementation Plan
+
+The plan is organised as vertical slices. Each slice ships its own tests, including the property tests that slice needs, and ends with a CLI run you can demo. Task 2 adds a save hook right after Slice 1, and the hook then runs on this repo for every later slice.
+
+Working rules for every task:
+
+- Run `pytest` before finishing the task. All tests must pass.
+- Commit when the task is done, as described in the Git section of `tech.md`: one commit per task, with a message naming the task and what it did, and no co-author or AI trailers.
+- Tag new code in `src/revenant/` with qualified IDs, for example `@implements("drift-detector-core/REQ-6.1")`. Qualified IDs are required because `drift-detector-hardening` also defines `REQ-1` to `REQ-4`. Each tagged declaration then moves from DEAD to ALIVE in the save hook's summary.
+- Never touch the seeded drift on the `haunted` branch (see `examples.md`).
+
+- [ ] 1. Slice 1: parse specs, read `@implements` tags, detect signature drift, report in Markdown
+
+- [ ] 1.1 Set up the project
+  - Install Python 3.12. This machine has only 3.11 and 3.7 (`py -0p`).
+  - Create `pyproject.toml`: `requires-python = ">=3.12"`, the `hatchling` build backend, runtime dependencies `pydantic` (v2) and `typer`, a `dev` extra with `pytest`, `hypothesis` and `fastapi`, and a `revenant` console script pointing at `revenant.cli:app`.
+  - Add `hatchling` to the dependency list in `tech.md` with a one-line justification.
+  - Create `src/revenant/__init__.py` with `__version__`, `src/revenant/__main__.py` so `python -m revenant` works, the empty packages from `structure.md`, `tests/`, and a `.gitignore` for `.venv/`, `__pycache__/`, `.pytest_cache/`, `.hypothesis/` and `*.egg-info/`.
+  - Create `.venv` with Python 3.12 and install the project in editable mode with the `dev` extra.
+  - Demo: `revenant --help` lists `scan` and `fix`, and `pytest` runs.
+  - _Requirements: 13.1_
+
+- [ ] 1.2 Create the shared models
+  - Write `models.py` with every model and enum in the design's Interfaces section: `frozen=True`, tuples, and field order exactly as declared.
+  - Tests in `tests/test_models.py`: models are immutable, round-trip through `model_dump_json` and `model_validate_json`, and enum values serialise as the status words.
+  - _Requirements: 10.1, 14.2, 14.5_
+
+- [ ] 1.3 Write the runtime module
+  - `runtime.py`: `implements(*requirement_ids)` validates each ID against the qualified pattern (compiled with `re.ASCII`), stores the IDs on the object as `__revenant_requirements__`, and returns the same object.
+  - Tests in `tests/test_runtime.py`: it returns the same object for functions and classes; it raises `ValueError` for no IDs and for malformed IDs, including a non-ASCII digit; and a subprocess that imports `revenant.runtime` loads no `pydantic` or `typer`.
+  - _Requirements: 3.1, 3.2, 3.3, 3.4_
+
+- [ ] 1.4 Find and read project files
+  - `project.py`: discover specs and `.py` files with the exclusions and nested-project rule; read files with LF normalisation and remember CRLF and BOM; apply the `b"REQ-"` pre-filter before decoding.
+  - Tests in `tests/test_project.py`: excluded and nested folders are skipped; results are sorted; CRLF and BOM are recorded; a file without `REQ-` returns `None` even when it is broken or not valid UTF-8; a non-UTF-8 file with `REQ-` gives an `encoding` error; a missing `.kiro/specs/` gives a `discovery` error.
+  - _Requirements: 1.1, 1.6, 4.1, 4.2, 4.7, 15.1_
+
+- [ ] 1.5 Parse requirements.md
+  - `spec_parser/requirements_parser.py`: the line-based parser from the design, which skips fenced blocks and assigns IDs from the written numbers.
+  - Tests in `tests/spec_parser/test_requirements_parser.py`: headings with and without titles; multi-line criteria; numbers with gaps keep their IDs; duplicate numbers give an error naming both lines; this repository's own `requirements.md` parses to 17 requirements.
+  - _Requirements: 1.2, 1.3, 1.4, 1.5_
+
+- [ ] 1.6 Canonicalise annotations and defaults
+  - `code_scanner/annotations.py`: the transformer and `ast.unparse` rules from the design.
+  - Property tests in `tests/code_scanner/test_annotations.py` (Hypothesis): canonicalisation is idempotent, and every listed equivalent spelling of a generated annotation canonicalises to the same text.
+  - _Requirements: 6.2_
+
+- [ ] 1.7 Extract function signatures
+  - `code_scanner/declarations.py`: `extract_signature` (all five parameter kinds, defaults aligned to positions, `is_async` recorded), and `extract_class` for plain classes and their methods. Models come in task 3.1.
+  - Tests in `tests/code_scanner/test_declarations.py`: each parameter kind; defaults on positional-only and keyword-only parameters; `async def`; methods keep `self`.
+  - _Requirements: 4.4_
+
+- [ ] 1.8 Parse design.md interfaces and load specs
+  - `spec_parser/design_parser.py`: find `## Interfaces`, read `Implements:` lines and `python` blocks, map block lines to `design.md` lines, and build declarations with `declarations.py`.
+  - `spec_parser/spec_loader.py`: build a `Spec` for every spec folder and collect errors.
+  - Tests in `tests/spec_parser/test_design_parser.py` and `tests/spec_parser/test_spec_loader.py`: several IDs on one line; each error case in 2.6 and 2.7 with the right line; non-`python` fences ignored; no `design.md` means no declarations; this repository's own `design.md` parses with no errors.
+  - _Requirements: 1.1, 2.1, 2.2, 2.3, 2.4, 2.6, 2.7, 2.8_
+
+- [ ] 1.9 Read `@implements` tags and scan source files
+  - `code_scanner/tags.py`, decorator part only: import tracking for direct, aliased and module use; string-literal arguments; the qualified pattern.
+  - `code_scanner/source_scanner.py`: build `CodeElement`s for tagged functions, methods and classes, plus the methods of tagged classes; report `python_syntax` errors for files that reached it.
+  - Tests in `tests/code_scanner/test_tags.py` and `tests/code_scanner/test_source_scanner.py`: each import form; a non-literal argument and a malformed ID give `tag` errors; untagged code gives no elements; a file with a syntax error and `REQ-` in a comment gives a `python_syntax` error.
+  - _Requirements: 3.5, 3.12, 4.3, 4.4, 4.6_
+
+- [ ] 1.10 Link, pair and compare signatures
+  - `drift/linking.py`: resolve qualified and unqualified references, `covers`, tracing, and `ambiguous_reference` errors. GHOST findings come in task 3.4.
+  - `drift/pairing.py`: candidates by coverage and kind, the name pass, the mutual rename pass, and methods by name.
+  - `drift/comparison.py`: `compare_signatures` with the difference kinds from the design.
+  - `drift/findings.py`: ALIVE and HAUNTED findings, finding IDs, and severity.
+  - Tests in `tests/drift/test_linking.py`, `test_pairing.py`, `test_comparison.py` and `test_findings.py`: the coverage cases listed in the design's Testing Strategy; an ambiguous unqualified ID; a rename paired by the rename pass; an element tagged `REQ-2` that could match two leftover declarations pairs with neither; each signature difference kind and its severity; the highest severity wins.
+  - _Requirements: 3.9, 3.10, 3.11, 5.1, 5.2, 5.3, 5.4, 5.6, 5.7, 6.1, 6.3, 6.4, 10.1, 10.3, 10.4, 10.5, 10.6, 10.8_
+
+- [ ] 1.11 Render the Markdown report
+  - `report/markdown_report.py`: the summary first, then sections per spec and per requirement in numeric order, with differences shown as tables.
+  - Tests in `tests/report/test_markdown_report.py`: summary counts; numeric order (`REQ-2` before `REQ-10`); status words exact.
+  - _Requirements: 14.3, 14.5_
+
+- [ ] 1.12 Wire the engine and `revenant scan`
+  - `engine.py`: `scan_project`, which returns errors only whenever any error exists.
+  - `cli.py`: `revenant scan [PATH] --format md --fail-on ...`, with exit codes 0, 1 and 2. `--format json` is accepted from task 3.6.
+  - Tests in `tests/test_engine.py` and `tests/test_cli.py` with `CliRunner`: exit 0 with no drift; exit 1 with HAUNTED; exit 0 with `--fail-on DEAD` when only HAUNTED exists; exit 2 with an error and no findings; an unknown `--fail-on` status is a usage error.
+  - No-network test in `tests/test_engine.py`: a scan still succeeds when `socket.socket.connect` is patched to raise, and an `ast` check finds no import of `socket`, `http`, `urllib`, `requests`, `httpx`, `openai` or `anthropic` in `spec_parser/`, `code_scanner/` or `drift/`.
+  - _Requirements: 12.1, 13.1, 13.2, 13.3, 13.4, 13.5, 13.6, 13.8, 15.5_
+
+- [ ] 1.13 Build candy_ledger on the main branch
+  - `examples/candy_ledger/`: a FastAPI app for a trick-or-treat candy inventory with 5 endpoints and 2 Pydantic models, tagged with `@implements`, and its spec in `.kiro/specs/candy-ledger/` (`requirements.md`, and `design.md` with `## Interfaces`). Comment tags are added in task 3.7.
+  - Tests in `tests/examples/test_candy_ledger.py`: a scan gives only ALIVE findings and exits 0; changing one default in a temporary copy gives exactly one HAUNTED finding and exit 1; `app.openapi()` lists all endpoints.
+  - _Requirements: 3.2, 17.1, 17.3_
+
+- [ ] 1.14 Demo checkpoint for Slice 1
+  - Run `revenant scan examples/candy_ledger`: only ALIVE findings, exit 0.
+  - Copy the example to a temporary folder, change one parameter default, and scan the copy: one HAUNTED finding with severity `low`, exit 1.
+  - Run `revenant scan` at the repository root: declarations that are not built yet show as DEAD once task 3.3 lands. Until then, check that the run reports no errors.
+  - _Requirements: 13.3, 13.4_
+
+- [ ] 2. Add the save hook and use it for the remaining slices
+  - Create the hook with Kiro's `createHook` tool, not by hand: trigger `PostFileSave`; matcher `(\.py$)|(\.kiro[\\/]specs[\\/].+\.md$)`; a command action that runs the project's environment, for example `.venv\Scripts\revenant.exe scan --format md`.
+  - `revenant scan` exits 1 when it finds drift, which Kiro treats as a silent hook failure. Make the hook command always exit 0 (for example by appending `; exit 0`) so the summary is still shown.
+  - Save a `.py` file and a spec file and confirm the summary is visible. If Kiro does not show a `PostFileSave` command's output, switch to an `agent` action that asks the agent to run the command and show only the summary table.
+  - From here on, keep the hook on while working on this repository, and check its summary after each task.
+  - _Requirements: 13.1, 14.3_
+
+- [ ] 3. Slice 2: schema drift, DEAD, GHOST, UNTRACED, comment tags, JSON report
+
+- [ ] 3.1 Extract model fields
+  - Extend `extract_class`: Pydantic and dataclass detection, field rules (`ClassVar`, `_` names and `model_config` skipped), and the default and default-factory table.
+  - Tests in `tests/code_scanner/test_declarations.py`: every row of the table; `Field(...)` is required; inherited fields are not included.
+  - _Requirements: 2.5, 4.5, 7.1, 7.2_
+
+- [ ] 3.2 Compare models
+  - `compare_models` in `drift/comparison.py`: fields compared by name, ignoring order, using the canonical annotations and defaults.
+  - Tests in `tests/drift/test_comparison.py`: each field difference kind and its severity; reordered fields give no difference; `Optional[int]` equals `int | None`.
+  - _Requirements: 7.3, 7.4, 7.5_
+
+- [ ] 3.3 Report DEAD findings, UNTRACED and traced requirements
+  - `drift/findings.py`: DEAD for unpaired declarations and for declared methods missing from a paired class, with no separate method findings for a DEAD class; ALIVE for traced requirements without declarations; the UNTRACED count and its ID list; hints.
+  - Tests in `tests/drift/test_findings.py`: one DEAD per cause; criteria are never DEAD; a requirement with no declarations and no tags is counted as UNTRACED with no finding; a criterion tag traces its requirement; the DEAD hint names the declaration and a qualified tag.
+  - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 10.2, 10.7_
+
+- [ ] 3.4 Report GHOST findings
+  - `drift/linking.py`: GHOST findings for unknown IDs and unknown spec names, one per unknown reference, each with a hint.
+  - Tests in `tests/drift/test_linking.py`: an unknown ID; an unknown spec name; two unknown IDs on one element give two findings; GHOST IDs contain no line numbers.
+  - _Requirements: 9.1, 9.2, 10.2, 10.7_
+
+- [ ] 3.5 Read `# spec:` comment tags
+  - `code_scanner/tags.py`, comment part: `tokenize`-based reading, comments alone on their line, the upward walk that skips only decorator lines, and comma-separated IDs.
+  - Tests in `tests/code_scanner/test_tags.py`: a comment above `def`; a comment above the first decorator; a comment between decorators and `def`; a blank line breaks the link; another comment breaks the link; `# spec:` text inside a string is ignored; a comment without `REQ-` is not a tag; both tag forms on one element link all IDs.
+  - _Requirements: 3.6, 3.7, 3.8, 3.12_
+
+- [ ] 3.6 Output the JSON report and finish the Markdown report
+  - `report/json_report.py`: `model_dump_json(indent=2)` plus `"\n"`, with `schema_version` and `tool_version`. `cli.py`: accept `--format json`.
+  - Markdown: the UNTRACED line with its IDs, hints, and the `## Ghosts` section.
+  - Tests in `tests/report/test_json_report.py` and `tests/report/test_markdown_report.py`: the JSON contains all fields from 14.2; scanning a fixture twice, and a CRLF copy of it, gives byte-identical JSON and Markdown; a test asserts that no absolute path or timestamp appears.
+  - _Requirements: 13.7, 14.1, 14.2, 14.3, 14.4, 15.1, 15.2, 15.3, 15.4_
+
+- [ ] 3.7 Add comment tags to candy_ledger
+  - Switch two endpoints to the `# spec:` form, one placed above its route decorator. The scan must stay ALIVE only, with UNTRACED 0.
+  - Update `tests/examples/test_candy_ledger.py` to assert that both tag forms are present.
+  - _Requirements: 17.2, 17.3_
+
+- [ ] 3.8 Demo checkpoint for Slice 2
+  - In a temporary copy of candy_ledger: change a model field (HAUNTED), delete a tagged endpoint (DEAD), mistype a tag ID (GHOST), and remove the tags of a requirement without interfaces (UNTRACED 1).
+  - Run `revenant scan <copy> --format json` and `--format md`: one finding of each kind, UNTRACED 1, exit 1. With `--fail-on GHOST`, the run still exits 1. With `--fail-on HAUNTED` after the HAUNTED change is reverted, it exits 0.
+  - _Requirements: 13.6, 13.7, 14.1, 14.3_
+
+- [ ] 4. Slice 3: code-direction fixes with verification
+
+- [ ] 4.1 Render signatures and classes
+  - `code_scanner/rendering.py`: one-line and wrapped signatures, `/` and `*` markers, and field lines for Pydantic models and dataclasses.
+  - Property test in `tests/code_scanner/test_rendering.py` (Hypothesis): for generated signatures and class shapes, `extract(render(shape)) == shape`.
+  - _Requirements: 16.1, 16.2_
+
+- [ ] 4.2 Patch signatures and fields in Python text
+  - `fixes/source_patching.py`: find the signature span with `tokenize` at bracket depth 0, replace it, and keep indentation and `async`; replace, insert and delete field lines.
+  - Tests in `tests/fixes/test_source_patching.py`: multi-line signatures; a return annotation containing `:` inside brackets; decorators and the docstring are unchanged. Property test (Hypothesis): every line outside the patched span is identical before and after.
+  - _Requirements: 11.2_
+
+- [ ] 4.3 Write unified diffs
+  - `fixes/unified_diff.py`: `difflib.unified_diff` with `a/` and `b/` paths, three lines of context, and LF line endings.
+  - Tests in `tests/fixes/test_unified_diff.py`: header paths are relative; a generated diff passes `git apply --check` in a temporary repository (skipped if git is missing).
+  - _Requirements: 11.4_
+
+- [ ] 4.4 Build and verify code-direction proposals
+  - `fixes/proposals.py`, `code` direction: patch, re-extract, and require equality with the declaration, reporting an `internal` error otherwise; add the rename and removed-parameter notes.
+  - Tests in `tests/fixes/test_proposals.py`: each difference kind gets a verified plan; the notes appear for renames and removed parameters; a forced verification failure gives an `internal` error. Property test (Hypothesis): for generated differing shapes, applying the `code` plan makes the code equal the declaration.
+  - _Requirements: 11.1, 11.3, 11.5, 11.6, 11.7_
+
+- [ ] 4.5 Attach code proposals to findings and reports
+  - Add the `code` proposal to each HAUNTED finding, and show it as a `diff` block with its notes in Markdown.
+  - Tests: HAUNTED findings carry one `code` proposal; ALIVE, DEAD and GHOST findings carry none; reports stay byte-identical across two runs.
+  - _Requirements: 11.7, 14.2, 14.4_
+
+- [ ] 4.6 Add `revenant fix --direction code`
+  - `cli.py`: `revenant fix FINDING_ID --direction code [--path PATH]` runs a fresh scan and prints the diff and notes. `--direction spec` arrives in task 5.3.
+  - Tests in `tests/test_cli.py`: it prints the diff and exits 0; it changes no file; an unknown ID and a non-HAUNTED finding exit 2 with a message on standard error.
+  - _Requirements: 12.1, 12.2, 12.5_
+
+- [ ] 4.7 Demo checkpoint for Slice 3
+  - In a temporary copy of candy_ledger with one signature drift: `revenant fix <id> --direction code --path <copy>` prints a diff. `git apply` it inside the copy, scan again: ALIVE, exit 0.
+  - _Requirements: 11.5, 12.2_
+
+- [ ] 5. Slice 4: spec-direction fixes and `fix --apply`
+
+- [ ] 5.1 Build and verify spec-direction proposals
+  - `fixes/proposals.py`, `spec` direction: patch the block's Python text, splice it back between the fences in `design.md`, re-extract, and require equality with the code.
+  - Tests in `tests/fixes/test_proposals.py`: text outside the block is unchanged; a rename changes the finding ID as 11.5 allows. Property test (Hypothesis): for generated differing shapes, applying the `spec` plan makes the declaration equal the code.
+  - _Requirements: 11.1, 11.5, 11.6_
+
+- [ ] 5.2 Apply fix plans safely
+  - `fixes/applying.py`: check `base_sha256`, restore line endings and BOM, write to a temporary file in the same folder, and swap it in with `os.replace`.
+  - Tests in `tests/fixes/test_applying.py`: a CRLF file stays CRLF; a BOM is kept; a file changed after the scan is refused and left unchanged.
+  - _Requirements: 12.3, 12.4_
+
+- [ ] 5.3 Add `--direction spec` and `--apply` to `revenant fix`
+  - `cli.py`: both directions, and `--apply`, which prints the changed path.
+  - Tests in `tests/test_cli.py`: without `--apply` no file changes in either direction; with `--apply` the file changes and a fresh scan reports ALIVE; exit codes 0 and 2.
+  - _Requirements: 12.1, 12.2, 12.3, 12.5_
+
+- [ ] 5.4 Demo checkpoint for Slice 4
+  - In a temporary copy of candy_ledger with one signature drift and one schema drift: fix the first with `--direction spec --apply` and the second with `--direction code --apply`, then scan: only ALIVE findings, exit 0.
+  - _Requirements: 11.5, 12.3_
+
+- [ ] 6. Slice 5: haunted branch, seeded drift, end-to-end tests, remaining property tests
+
+- [ ] 6.1 Write SEEDED_DRIFT.md
+  - On the main branch, write `examples/candy_ledger/SEEDED_DRIFT.md` listing the four drifts to be seeded on `haunted` and the finding ID, status and severity each must produce.
+  - _Requirements: 17.6_
+
+- [ ] 6.2 Create the haunted branch
+  - Create `haunted` from main and, inside `examples/candy_ledger/` only, seed exactly one signature drift, one schema drift, one dead interface and one ghost tag, as listed in `SEEDED_DRIFT.md`. Commit on `haunted`, then switch back to main.
+  - Check with `git diff --stat main haunted` that only `examples/candy_ledger/` differs.
+  - Whenever main gets new commits later, rebase `haunted` onto main so the branch still differs only by the seeded drift.
+  - _Requirements: 17.4_
+
+- [ ] 6.3 Write the end-to-end example tests
+  - `tests/examples/test_candy_ledger.py`: on main, only ALIVE findings, UNTRACED 0 and exit 0. For `haunted`, extract `git archive --format=tar haunted examples/candy_ledger` with `tarfile` into a temporary folder, without switching branches, and require exactly the findings in `SEEDED_DRIFT.md` (2 HAUNTED, 1 DEAD, 1 GHOST), UNTRACED 0 and exit 1. If the `haunted` ref is missing, fail with a message saying how to fetch it.
+  - _Requirements: 17.3, 17.5, 17.7_
+
+- [ ] 6.4 Add the remaining property tests
+  - Order independence (Hypothesis): shuffling file discovery order gives byte-identical JSON.
+  - ID stability (Hypothesis): inserting blank lines or unrelated functions keeps every finding ID.
+  - _Requirements: 5.5, 10.3, 15.1, 15.3_
+
+- [ ] 6.5 Final demo
+  - `git switch haunted`, then `revenant scan examples/candy_ledger`: 2 HAUNTED, 1 DEAD and 1 GHOST, each with its severity and hint, and exit 1. Show both fix proposals for one HAUNTED finding without `--apply`, then `git switch main`.
+  - At the repository root, the save hook's summary shows this spec's own declarations as ALIVE.
+  - _Requirements: 17.5, 11.1_

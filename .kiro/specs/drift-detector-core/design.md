@@ -1,0 +1,678 @@
+# Design Document: drift-detector-core
+
+## Overview
+
+Revenant reads a project once, builds an in-memory model of its specs and of its tagged Python code, and derives findings from those two models with pure functions. File system access happens only at the edges: `project.py` reads files, and `cli.py` prints output or applies a fix. Everything in between is a deterministic function of file contents, which is what makes byte-identical reports possible (Requirement 15).
+
+```mermaid
+flowchart LR
+    A[project.py<br/>discover + read files] --> B[spec_parser<br/>requirements.md, design.md]
+    A --> C[code_scanner<br/>ast + tokenize]
+    B --> D[drift/linking<br/>resolve tags]
+    C --> D
+    D --> E[drift/pairing]
+    E --> F[drift/comparison]
+    F --> G[drift/findings<br/>status, severity, IDs, hints, UNTRACED]
+    G --> H[fixes<br/>2 proposals per HAUNTED]
+    G --> I[report<br/>JSON, Markdown]
+    H --> I
+    I --> J[cli.py<br/>stdout + exit code]
+    H --> K[cli.py fix --apply]
+```
+
+The same declaration extractor (`code_scanner/declarations.py`) reads both the Python blocks in `design.md` and the project's source files. Both sides of every comparison are therefore built and normalised by one piece of code, so a difference can only come from the text, never from two parsers disagreeing.
+
+## Architecture
+
+### Module layout
+
+This follows `structure.md`, which lists the three top-level modules this design adds: `models.py`, `project.py` and `engine.py`.
+
+| Module | Responsibility | Requirements |
+| --- | --- | --- |
+| `runtime.py` | `implements` decorator; standard library only | 3.1 to 3.4 |
+| `models.py` | All shared Pydantic models: shapes, spec model, findings, report | 10, 14.2 |
+| `project.py` | Find specs and Python files; skip files without `REQ-`; read files and record encoding and line endings | 1.1, 4.1, 4.2, 4.7, 15.1 |
+| `spec_parser/requirements_parser.py` | `requirements.md` to `Requirement` models | 1.2 to 1.5 |
+| `spec_parser/design_parser.py` | `## Interfaces` blocks to `InterfaceDeclaration` models | 2.1 to 2.8 |
+| `spec_parser/spec_loader.py` | Build `Spec` models for every spec in the project | 1.1, 1.6 |
+| `code_scanner/annotations.py` | Canonical text for annotations and defaults | 6.2, 7.4 |
+| `code_scanner/declarations.py` | `ast` node to `FunctionSignature` or `ClassShape` | 4.4, 4.5, 7.1, 7.2 |
+| `code_scanner/tags.py` | Read `@implements` decorators and `# spec:` comments | 3.5 to 3.12 |
+| `code_scanner/source_scanner.py` | One source file to `CodeElement` models | 4.3 to 4.6 |
+| `code_scanner/rendering.py` | `FunctionSignature` and `ClassShape` back to Python source | 16.1 |
+| `drift/linking.py` | Resolve tag references to specs; coverage; tracing; GHOSTs; ambiguity errors | 3.9 to 3.11, 5.6, 5.7, 9 |
+| `drift/pairing.py` | Pair declarations with code elements | 5 |
+| `drift/comparison.py` | Signature and model differences | 6, 7 |
+| `drift/findings.py` | Findings, IDs, severity, hints, UNTRACED | 8, 10 |
+| `fixes/source_patching.py` | Replace a signature or field lines in Python text | 11.2 |
+| `fixes/proposals.py` | Build and verify both proposals for a HAUNTED finding | 11.1, 11.3, 11.5 |
+| `fixes/unified_diff.py` | `difflib` diff with `a/` and `b/` paths | 11.4 |
+| `fixes/applying.py` | Write a fix, keeping encoding and line endings | 12.3, 12.4 |
+| `report/json_report.py` | JSON rendering | 14.1, 14.2, 15.4 |
+| `report/markdown_report.py` | Markdown rendering | 14.3 to 14.5 |
+| `engine.py` | Orchestrates a scan; public Python entry point | 12.2, 13 |
+| `cli.py` | Typer commands `scan` and `fix` | 12, 13 |
+
+`spec_parser` imports `code_scanner.declarations` and `code_scanner.annotations`. No other package imports across the pipeline in the reverse direction.
+
+### Determinism rules
+
+These rules apply in every module and implement Requirement 15:
+
+1. Every collection that reaches a report is a tuple sorted by an explicit key. Sets and dicts are never iterated directly.
+2. Requirement IDs sort by their numbers as integers: `REQ-2` < `REQ-2.1` < `REQ-10`.
+3. Paths are relative to the project root and use `/`.
+4. `project.py` turns CRLF into LF when it reads a file and remembers the original style. Everything downstream sees LF only.
+5. Reports contain no time, duration, absolute path, user, host or random value. The tool version is included, so identical input means identical files and the same Revenant version.
+6. No module on the detection path imports an LLM client or a network library.
+
+## Components and Interfaces
+
+### Project reading (`project.py`)
+
+- Specs: each direct subfolder of `<root>/.kiro/specs/` that contains `requirements.md`, sorted by name.
+- Python files: a walk of the root that prunes hidden directories, `__pycache__`, `venv`, `node_modules`, `build`, `dist`, `site-packages`, and any subdirectory containing `.kiro/specs/` (a nested project, such as `examples/candy_ledger/` when Revenant scans itself). Results are sorted by relative path.
+- Pre-filter (4.7): a Python file's raw bytes are checked for `b"REQ-"` before anything else. A file without it is skipped: `read_source_file` returns `None`, and the file is never decoded or parsed, so it cannot cause an error. Every tag contains that text, so no tag is lost. Specs are never pre-filtered.
+- Reading: bytes are decoded as UTF-8, with a UTF-8 BOM removed and remembered. A file that passes the pre-filter but does not decode becomes a `ScanError` of kind `encoding`. `newline` is `"\r\n"` if the file contains CRLF, otherwise `"\n"`.
+
+### Requirements parsing (`spec_parser/requirements_parser.py`)
+
+A line-based state machine that skips fenced code blocks entirely:
+
+- `### Requirement N` or `### Requirement N: Title` starts requirement N (regex `^### Requirement (\d+)(?::\s*(.+))?\s*$`).
+- `**User Story:**` text up to the next blank line is the user story.
+- `#### Acceptance Criteria` starts the criteria list. Each line matching `^(\d+)\.\s+(.*)$` starts criterion M; following non-blank lines that are not a new item or heading continue its text.
+- Any other `#`, `##` or `###` heading ends the current requirement.
+- IDs are `REQ-N` and `REQ-N.M` from the written numbers. A repeated number is a `spec_syntax` error naming both lines.
+
+### Design parsing (`spec_parser/design_parser.py`)
+
+- The section starts at a line that is exactly `## Interfaces` and ends at the next line starting with `## `.
+- Inside it, a line matching `^Implements:\s*(.+)$` sets the pending IDs, split on commas. Each must match `REQ-\d+(?:\.\d+)*` and be defined by the same spec's `requirements.md`.
+- The next non-blank line must open a ```` ```python ```` fence; anything else is a `design_syntax` error at the `Implements:` line. A `python` fence with no pending IDs is also an error.
+- The block body is parsed with `ast.parse`. Line `k` of the block is line `fence_line + k` of `design.md`, which maps both syntax errors and declaration locations.
+- Every top-level `def`, `async def` and `class` becomes an `InterfaceDeclaration`. Every method of a declared class also becomes one, with qualified name `Class.method`. A qualified name declared twice for the same requirement ID is an error.
+- Non-`python` fences (for example `mermaid`) are ignored everywhere.
+
+### Declaration extraction (`code_scanner/declarations.py`)
+
+- Functions: parameters come from `ast.arguments` in source order: `posonlyargs`, `args`, `vararg`, `kwonlyargs`, `kwarg`. Positional defaults align with the last parameters of `posonlyargs + args`. Each parameter records its kind, canonical annotation and canonical default. `is_async` is recorded for rendering but never compared (6.3).
+- Classes: a class is a Pydantic model if a base is `BaseModel` or ends in `.BaseModel`, and a dataclass if a decorator is `dataclass` or `dataclasses.dataclass`, called or not.
+- Fields: each `AnnAssign` with a plain name target, skipping `ClassVar[...]` (with or without `typing.`), names starting with `_`, and `model_config`. The default is read from the value:
+
+| Value | Required | Default | Default factory |
+| --- | --- | --- | --- |
+| none | yes | | |
+| `Field()`, `Field(...)` | yes | | |
+| `Field(x)`, `Field(default=x)`, `field(default=x)` | no | `x` | |
+| `Field(default_factory=f)`, `field(default_factory=f)` | no | | `f` |
+| any other expression `x` | no | `x` | |
+
+### Canonical annotations (`code_scanner/annotations.py`)
+
+An `ast.NodeTransformer` rewrites, then `ast.unparse` prints:
+
+- `Optional[X]` becomes `X | None`.
+- `Union[A, B, ...]` becomes `A | B | ...`, keeping member order.
+- `typing.Name` becomes `Name`.
+- `List`, `Dict`, `Set`, `FrozenSet`, `Tuple`, `Type` become `list`, `dict`, `set`, `frozenset`, `tuple`, `type`.
+
+Defaults are printed with `ast.unparse` only. The function is idempotent: canonicalising canonical text returns it unchanged.
+
+### Tag reading (`code_scanner/tags.py`)
+
+Decorators. The scanner tracks imports in the file:
+
+- `from revenant.runtime import implements [as name]` adds a decorator name.
+- `import revenant.runtime [as name]` and `from revenant import runtime [as name]` add a module alias, so `alias.implements(...)` matches.
+
+A decorator matches when it is a call to one of those names. Each argument must be a string literal matching the qualified-ID pattern from `tech.md`; anything else is a `tag` error (3.12).
+
+Comments. `tokenize` yields `COMMENT` tokens. A comment counts only if it is alone on its line and matches `^#\s*spec:\s*(.*)$` with `REQ-` in the remainder (3.6). For each `def` or `class`, the scanner walks upward from the line above the `def` or `class` keyword, skipping lines covered by the node's decorators. The first other line must be that comment; a blank line, another comment or code ends the search with no tag (3.7). The comment's items are split on commas and validated like decorator arguments.
+
+### Source scanning (`code_scanner/source_scanner.py`)
+
+Receives only files that passed the `REQ-` pre-filter in `project.py`. Produces a `CodeElement` for every tagged top-level function, tagged method and tagged class, and for every method of a tagged class. Untagged code is skipped after the tag pass, which keeps scans cheap. A syntax error becomes a `python_syntax` error at the reported line (4.6). Because of the pre-filter, a broken file that contains no tag, such as a template or a Python 2 script, never stops a scan.
+
+### Rendering (`code_scanner/rendering.py`)
+
+- A signature renders as `def name(params) -> ret:` on one line, or `async def` when `is_async` is set. Over 88 characters it renders one parameter per line with a trailing comma. The `/` and `*` markers are inserted where the parameter kinds require them.
+- A field renders as `name: annotation`, `name: annotation = default`, or `name: annotation = Field(default_factory=f)` for a Pydantic model (`field(default_factory=f)` for a dataclass).
+- Requirement 16.2 is the contract: extracting from rendered source gives back an equal shape.
+
+### Linking (`drift/linking.py`)
+
+1. Build an index from each spec name to the set of IDs it defines (`REQ-N` and every `REQ-N.M`).
+2. A qualified reference `spec/REQ-x` resolves if that spec defines `REQ-x`; otherwise it is a GHOST.
+3. An unqualified reference resolves to the single spec that defines it. If no spec defines it, it is a GHOST. If several do, it is an `ambiguous_reference` error listing them (3.11).
+4. Coverage (5.6, 5.7): `covers(reference, target)` is true when `reference == target` or `target.startswith(reference + ".")`. The `.` boundary means `REQ-1` covers `REQ-1.2` but not `REQ-10`, and `REQ-2.1` never covers `REQ-2`. Pairing and tracing both use this one function.
+5. Requirement-level tracing: requirement N is traced if any resolved reference covers `REQ-N` or names one of its criteria `REQ-N.M` (8.3, 8.4). A criterion reference traces its requirement for the UNTRACED count, but does not pair with a declaration linked only to `REQ-N` (5.7).
+
+### Pairing (`drift/pairing.py`)
+
+Runs per spec, over declarations and elements sorted by (first requirement ID, qualified name, file, line):
+
+An element is a candidate for a declaration when they are the same kind (function or class) and at least one of the element's references covers at least one of the declaration's requirement IDs (5.1, 5.6). For example, an element tagged `REQ-2` is a candidate for declarations linked to `REQ-2`, `REQ-2.1` or `REQ-2.3`. An element tagged `REQ-2.1` is not a candidate for a declaration linked only to `REQ-2` (5.7).
+
+1. Name pass: each declaration, in sort order, pairs with the first unpaired candidate that has the same name. Other candidates with that name stay unpaired.
+2. Rename pass: a remaining declaration pairs with a remaining element when each is the other's only remaining candidate (5.3). This mutual check matters with coverage: an element tagged `REQ-2` that could stand for either of two leftover declarations, `REQ-2.1` and `REQ-2.2`, pairs with neither, and both are reported DEAD rather than guessed.
+3. Methods: for each paired class, declared methods pair with code methods of the same name (5.4).
+
+Unpaired top-level declarations and declared methods missing from their paired class are DEAD. Methods of a DEAD class are not reported (8.2). Unpaired code elements produce no finding; they still count for tracing.
+
+### Comparison (`drift/comparison.py`)
+
+Signatures compare positionally. For each position: a parameter missing on one side, a different name, a different kind, a different annotation, a default present on only one side, or a different default value. The function name and return annotation are compared as well. Models compare fields by name, ignoring order (7.4). Plain classes compare their name only.
+
+Each difference has a kind, which fixes its severity (10.4 to 10.6):
+
+| Difference kind | Severity |
+| --- | --- |
+| `name` | high |
+| `parameter_missing_in_code`, `parameter_extra_in_code`, `parameter_name`, `parameter_kind` | high |
+| `parameter_optionality` (default present on one side only) | high |
+| `field_missing_in_code`, `field_extra_in_code`, `field_optionality` | high |
+| `parameter_annotation`, `return_annotation`, `field_annotation` | medium |
+| `parameter_default`, `field_default`, `field_default_factory` | low |
+
+A reordering shows up as `parameter_name` differences at the affected positions, so it is high, as agreed.
+
+### Findings (`drift/findings.py`)
+
+| Finding | Status | Severity | ID format |
+| --- | --- | --- | --- |
+| Paired declaration, no differences | ALIVE | none | `<spec>/<first-id>/<qualified-name>` |
+| Paired declaration with differences | HAUNTED | highest difference | same |
+| Unpaired declaration | DEAD | high | same |
+| Traced requirement with no declarations | ALIVE | none | `<spec>/REQ-N` |
+| Unknown reference | GHOST | medium | `ghost/<file>/<qualified-name>/<reference>` |
+
+Requirements with no declarations and no tags go into `Summary.untraced_requirements` as qualified IDs and produce no finding (8.3). IDs contain no line numbers (10.3). `<first-id>` is the declaration's lowest requirement ID in numeric order.
+
+Hints (10.7), one line each:
+
+- DEAD: ``No code is linked to `add_candy`. Tag its implementation with `@implements("candy-ledger/REQ-2.1")`, or remove the declaration from design.md.``
+- GHOST, unknown ID: ``No spec defines `REQ-9`. Correct the tag, or add the requirement to requirements.md.``
+- GHOST, unknown spec: ``There is no spec named `candy-legder`. Correct the spec name in the tag.``
+
+### Fixes (`fixes/`)
+
+`source_patching.py` holds two text operations on Python source, used for both directions:
+
+- Replace signature: the span runs from the `def` keyword of the node to the `:` token that ends the signature, found with `tokenize` at bracket depth 0. That span is replaced with the rendered target signature, keeping the original indentation and the code's `async`. Decorators, docstring and body are outside the span and never change (11.2).
+- Replace fields: a changed field's statement lines (`lineno` to `end_lineno`) are replaced with the rendered field. Fields missing on the patched side are inserted after its last field, in the other side's order. Extra fields are deleted.
+
+`proposals.py` builds two `FixPlan`s per HAUNTED finding:
+
+- `code`: patch the source file so the element equals the declaration.
+- `spec`: patch the Python text of the declaration's block, then splice the block back into `design.md` between its fences.
+
+Each plan is checked before it is offered. The patched text is re-extracted with `declarations.py` and must compare equal to the target shape. A failed check is an `internal` error (exit 2) rather than a silently wrong patch, which is how 11.5 is guaranteed. A `code` plan that renames a function, method, class or parameter, or removes a parameter, carries the note from 11.3.
+
+`unified_diff.py` calls `difflib.unified_diff` with `fromfile="a/<path>"`, `tofile="b/<path>"`, three lines of context and LF line endings.
+
+`applying.py` checks that the target file's current content still hashes to `FixPlan.base_sha256`. It then restores the original line endings and BOM, writes to a temporary file in the same folder, and swaps it in with `os.replace`. If the hash differs, it writes nothing and reports a tool error.
+
+### Reports (`report/`)
+
+- JSON: `report.model_dump_json(indent=2)` followed by `"\n"`. The key order is the model field order. `schema_version` is `"1"`.
+- Markdown: a summary table first (ALIVE, HAUNTED, DEAD, GHOST counts, then UNTRACED with its IDs). Then one `##` section per spec and one `###` section per requirement in numeric order. Each finding shows status, severity, subject, both locations, a table of differences, both proposals as `diff` blocks with their notes, or its hint. A finding linked to several requirements is listed under its first one. GHOST findings follow in a final `## Ghosts` section.
+
+### Engine and CLI (`engine.py`, `cli.py`)
+
+`scan_project(root)` runs the whole pipeline and returns a `ScanResult`. If any `ScanError` exists, the result holds the errors, no findings and no plans (13.8).
+
+`revenant scan [PATH] --format json|md --fail-on HAUNTED,DEAD,GHOST`
+
+- `--fail-on` takes a comma-separated, case-insensitive list. An unknown status is a usage error.
+- Exit codes: 2 if the result has errors; 1 if any finding's status is in `--fail-on`; otherwise 0. UNTRACED is never consulted (13.7).
+
+`revenant fix FINDING_ID --direction spec|code [--apply] [--path PATH]`
+
+- `--path` (default `.`) names the project. It is an addition to the agreed CLI so that tests and the demo can target `examples/candy_ledger` from the repository root.
+- The command runs a fresh scan. It exits 2 if the scan has errors, the ID is unknown, or the finding is not HAUNTED.
+- Without `--apply` it prints the diff and its notes, then exits 0. With `--apply` it applies the plan, prints the changed path, then exits 0.
+
+Typer and Click usage errors also exit 2, which matches the tool-error code.
+
+## Interfaces
+
+These blocks follow the format Revenant parses (Requirement 2), so Revenant can check its own code against this document once `revenant scan` runs. Until each piece is implemented and tagged, its declarations are expected to be DEAD.
+
+Status vocabulary and severities.
+
+Implements: REQ-10.1, REQ-14.5
+
+```python
+class Status(StrEnum):
+    ALIVE = "ALIVE"
+    HAUNTED = "HAUNTED"
+    DEAD = "DEAD"
+    GHOST = "GHOST"
+
+
+class Severity(StrEnum):
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+    NONE = "none"
+```
+
+Difference kinds, which fix severity.
+
+Implements: REQ-10.4, REQ-10.5
+
+```python
+class DifferenceKind(StrEnum):
+    NAME = "name"
+    PARAMETER_MISSING_IN_CODE = "parameter_missing_in_code"
+    PARAMETER_EXTRA_IN_CODE = "parameter_extra_in_code"
+    PARAMETER_NAME = "parameter_name"
+    PARAMETER_KIND = "parameter_kind"
+    PARAMETER_OPTIONALITY = "parameter_optionality"
+    PARAMETER_ANNOTATION = "parameter_annotation"
+    PARAMETER_DEFAULT = "parameter_default"
+    RETURN_ANNOTATION = "return_annotation"
+    FIELD_MISSING_IN_CODE = "field_missing_in_code"
+    FIELD_EXTRA_IN_CODE = "field_extra_in_code"
+    FIELD_OPTIONALITY = "field_optionality"
+    FIELD_ANNOTATION = "field_annotation"
+    FIELD_DEFAULT = "field_default"
+    FIELD_DEFAULT_FACTORY = "field_default_factory"
+```
+
+Shapes shared by the spec side and the code side. They carry no location, so that round-trip equality (16.2) compares shape only.
+
+Implements: REQ-4.4, REQ-7.1, REQ-7.2
+
+```python
+class ParameterKind(StrEnum):
+    POSITIONAL_ONLY = "positional_only"
+    POSITIONAL_OR_KEYWORD = "positional_or_keyword"
+    VAR_POSITIONAL = "var_positional"
+    KEYWORD_ONLY = "keyword_only"
+    VAR_KEYWORD = "var_keyword"
+
+
+class Parameter(BaseModel):
+    name: str
+    kind: ParameterKind
+    annotation: str | None = None
+    default: str | None = None
+
+
+class FunctionSignature(BaseModel):
+    name: str
+    parameters: tuple[Parameter, ...] = ()
+    return_annotation: str | None = None
+    is_async: bool = False
+
+
+class ModelKind(StrEnum):
+    PYDANTIC = "pydantic"
+    DATACLASS = "dataclass"
+
+
+class ModelField(BaseModel):
+    name: str
+    annotation: str | None = None
+    required: bool = True
+    default: str | None = None
+    default_factory: str | None = None
+
+
+class ModelSchema(BaseModel):
+    kind: ModelKind
+    fields: tuple[ModelField, ...] = ()
+
+
+class ClassShape(BaseModel):
+    name: str
+    data_model: ModelSchema | None = None
+    methods: tuple[FunctionSignature, ...] = ()
+```
+
+Spec model.
+
+Implements: REQ-1.4, REQ-2.4
+
+```python
+class Location(BaseModel):
+    file: str
+    line: int
+
+
+class Criterion(BaseModel):
+    number: int
+    text: str
+    location: Location
+
+
+class Requirement(BaseModel):
+    number: int
+    title: str | None = None
+    user_story: str | None = None
+    criteria: tuple[Criterion, ...] = ()
+    location: Location
+
+
+class InterfaceDeclaration(BaseModel):
+    spec: str
+    requirement_ids: tuple[str, ...]
+    qualified_name: str
+    shape: FunctionSignature | ClassShape
+    location: Location
+    block_first_line: int
+    block_last_line: int
+
+
+class Spec(BaseModel):
+    name: str
+    requirements: tuple[Requirement, ...] = ()
+    interfaces: tuple[InterfaceDeclaration, ...] = ()
+```
+
+Code model.
+
+Implements: REQ-3.5, REQ-3.6, REQ-4.4
+
+```python
+class SpecReference(BaseModel):
+    spec: str | None = None
+    requirement_id: str
+    location: Location
+
+
+class CodeElement(BaseModel):
+    file: str
+    qualified_name: str
+    shape: FunctionSignature | ClassShape
+    references: tuple[SpecReference, ...] = ()
+    location: Location
+```
+
+Findings and fix proposals.
+
+Implements: REQ-10.1, REQ-10.7, REQ-11.1, REQ-11.3
+
+```python
+class Direction(StrEnum):
+    SPEC = "spec"
+    CODE = "code"
+
+
+class Difference(BaseModel):
+    kind: DifferenceKind
+    subject: str
+    spec_value: str | None = None
+    code_value: str | None = None
+
+
+class FixProposal(BaseModel):
+    finding_id: str
+    direction: Direction
+    target_file: str
+    diff: str
+    notes: tuple[str, ...] = ()
+
+
+class Finding(BaseModel):
+    id: str
+    status: Status
+    severity: Severity
+    spec: str | None = None
+    requirement_ids: tuple[str, ...] = ()
+    subject: str
+    spec_location: Location | None = None
+    code_location: Location | None = None
+    differences: tuple[Difference, ...] = ()
+    hint: str | None = None
+    fixes: tuple[FixProposal, ...] = ()
+```
+
+Report.
+
+Implements: REQ-14.2, REQ-13.8
+
+```python
+class ErrorKind(StrEnum):
+    DISCOVERY = "discovery"
+    ENCODING = "encoding"
+    SPEC_SYNTAX = "spec_syntax"
+    DESIGN_SYNTAX = "design_syntax"
+    PYTHON_SYNTAX = "python_syntax"
+    TAG = "tag"
+    AMBIGUOUS_REFERENCE = "ambiguous_reference"
+    INTERNAL = "internal"
+
+
+class ScanError(BaseModel):
+    kind: ErrorKind
+    message: str
+    location: Location | None = None
+
+
+class Summary(BaseModel):
+    alive: int = 0
+    haunted: int = 0
+    dead: int = 0
+    ghost: int = 0
+    untraced: int = 0
+    untraced_requirements: tuple[str, ...] = ()
+
+
+class Report(BaseModel):
+    schema_version: str = "1"
+    tool_version: str
+    summary: Summary
+    findings: tuple[Finding, ...] = ()
+    errors: tuple[ScanError, ...] = ()
+```
+
+Runtime tag.
+
+Implements: REQ-3.1, REQ-3.2, REQ-3.3
+
+```python
+def implements(*requirement_ids: str) -> Callable[[T], T]: ...
+```
+
+Project reading.
+
+Implements: REQ-4.1, REQ-4.2, REQ-4.7, REQ-15.1
+
+```python
+class SourceFile(BaseModel):
+    path: str
+    text: str
+    newline: str = "\n"
+    has_bom: bool = False
+
+
+def discover_python_files(project_root: Path) -> list[str]: ...
+
+
+def read_source_file(project_root: Path, relative_path: str) -> SourceFile | ScanError | None: ...
+
+
+def read_spec_file(project_root: Path, relative_path: str) -> SourceFile | ScanError: ...
+```
+
+Spec parsing.
+
+Implements: REQ-1.1, REQ-1.2, REQ-2.1
+
+```python
+def load_specs(project_root: Path) -> tuple[list[Spec], list[ScanError]]: ...
+
+
+def parse_requirements(text: str, file: str) -> tuple[list[Requirement], list[ScanError]]: ...
+
+
+def parse_design(text: str, file: str, spec_name: str, known_ids: frozenset[str]) -> tuple[list[InterfaceDeclaration], list[ScanError]]: ...
+```
+
+Code scanning, canonical annotations and rendering.
+
+Implements: REQ-4.3, REQ-6.2, REQ-16.1
+
+```python
+def scan_source(source: SourceFile) -> tuple[list[CodeElement], list[ScanError]]: ...
+
+
+def canonical_annotation(node: ast.expr) -> str: ...
+
+
+def extract_signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> FunctionSignature: ...
+
+
+def extract_class(node: ast.ClassDef) -> ClassShape: ...
+
+
+def render_signature(signature: FunctionSignature, indent: str = "") -> str: ...
+
+
+def render_class(shape: ClassShape, indent: str = "") -> str: ...
+```
+
+Pairing and comparison.
+
+Implements: REQ-5.1, REQ-5.6, REQ-6.1, REQ-7.3
+
+```python
+def covers(reference_id: str, target_id: str) -> bool: ...
+
+
+class Pairing(BaseModel):
+    declaration: InterfaceDeclaration
+    element: CodeElement | None = None
+
+
+def pair_declarations(spec: Spec, elements: list[CodeElement]) -> list[Pairing]: ...
+
+
+def compare_signatures(spec_side: FunctionSignature, code_side: FunctionSignature) -> list[Difference]: ...
+
+
+def compare_models(spec_side: ClassShape, code_side: ClassShape) -> list[Difference]: ...
+```
+
+Fixes.
+
+Implements: REQ-11.1, REQ-11.2, REQ-12.3, REQ-12.4
+
+```python
+class FixPlan(BaseModel):
+    proposal: FixProposal
+    patched_text: str
+    base_sha256: str
+
+
+def propose_fixes(finding: Finding, pairing: Pairing, design_source: SourceFile, code_source: SourceFile) -> tuple[FixPlan, FixPlan]: ...
+
+
+def apply_fix_plan(project_root: Path, plan: FixPlan) -> Path: ...
+```
+
+Report rendering.
+
+Implements: REQ-14.1, REQ-14.3
+
+```python
+def render_json(report: Report) -> str: ...
+
+
+def render_markdown(report: Report) -> str: ...
+```
+
+Engine.
+
+Implements: REQ-13.1, REQ-12.2
+
+```python
+class ScanResult(BaseModel):
+    report: Report
+    fix_plans: tuple[FixPlan, ...] = ()
+
+
+def scan_project(project_root: Path) -> ScanResult: ...
+
+
+def find_fix_plan(result: ScanResult, finding_id: str, direction: Direction) -> FixPlan | None: ...
+```
+
+`cli.py` is not declared here: Typer parameters carry `Annotated[...]` metadata that would only add noise. The CLI is covered by tests through `typer.testing.CliRunner`.
+
+## Data Models
+
+All models live in `models.py`, use Pydantic v2 with `model_config = ConfigDict(frozen=True)`, and hold tuples rather than lists, so that values are hashable and immutable. Their declarations are in the Interfaces section above. Example JSON for one HAUNTED finding (diff shortened):
+
+```json
+{
+  "id": "candy-ledger/REQ-2.1/add_candy",
+  "status": "HAUNTED",
+  "severity": "low",
+  "spec": "candy-ledger",
+  "requirement_ids": ["REQ-2.1"],
+  "subject": "add_candy",
+  "spec_location": {"file": ".kiro/specs/candy-ledger/design.md", "line": 41},
+  "code_location": {"file": "candy_ledger/routes.py", "line": 18},
+  "differences": [
+    {"kind": "parameter_default", "subject": "count", "spec_value": "1", "code_value": "10"}
+  ],
+  "hint": null,
+  "fixes": [
+    {"finding_id": "candy-ledger/REQ-2.1/add_candy", "direction": "spec", "target_file": ".kiro/specs/candy-ledger/design.md", "diff": "--- a/...", "notes": []},
+    {"finding_id": "candy-ledger/REQ-2.1/add_candy", "direction": "code", "target_file": "candy_ledger/routes.py", "diff": "--- a/...", "notes": []}
+  ]
+}
+```
+
+## Error Handling
+
+- Every parser collects errors instead of stopping at the first one, so a single run reports all problems.
+- Any `ScanError` makes the scan return errors only, with no findings or plans, and exit 2 (13.8). Partial findings could be misleading: a spec that fails to parse would turn every tag pointing at it into a GHOST.
+- Each error message names the file and line where known and states the expected form, for example: ``design.md:57: `Implements:` must be followed by a ```python block``.
+- An `internal` error means a fix failed its own check. It points to a Revenant bug and is reported the same way, never applied.
+
+## Extension Points
+
+Each later spec plugs in without changing the detection path:
+
+- Runtime contracts. `implements` stores the IDs on the object as `__revenant_requirements__` and returns the same object. A later contracts module can read those IDs to find the EARS criteria to enforce at run time. `runtime.py` stays stdlib-only, and any contract machinery lives in its own module.
+- Spec Graveyard UI. It reads the JSON report, versioned by `schema_version`. Spec rendering and a committed schema arrive in `drift-detector-hardening`.
+- Kiro Crew App heartbeat. It calls `engine.scan_project` repeatedly. Because detection is a pure function of file contents, `project.py` can later cache parsed files by content hash without changing results.
+- Kiro Power and CI GitHub Action. Both wrap the CLI, its exit codes and JSON output, or `engine` directly for MCP tools.
+- Other languages. `design_parser` dispatches on the fence language, which is only `python` today. `source_scanner` sits behind a small protocol (`scan_source(source) -> elements, errors`) keyed by file extension. Shapes store annotations and defaults as text, so they are not tied to Python's `ast`.
+- LLM-drafted suggestions, allowed by `tech.md`. They would be a third, separately labelled proposal kind in `fixes/`, outside the detection path.
+
+## Testing Strategy
+
+Tests mirror `src/revenant/` with one file per module, as `structure.md` requires. End-to-end tests of the example live in `tests/examples/test_candy_ledger.py`.
+
+Property-based tests (Hypothesis):
+
+| Property | Requirements |
+| --- | --- |
+| Round trip: for generated signatures and class shapes, `extract(render(shape)) == shape` | 16.2 |
+| Canonical annotations are idempotent, and each listed equivalent spelling canonicalises to the same text | 6.2 |
+| Fix convergence: for generated spec and code shapes that differ, applying the `code` plan makes the code equal the spec, and applying the `spec` plan makes the spec equal the code | 11.5 |
+| Bodies untouched: lines outside the signature or field spans are identical before and after a `code` plan | 11.2 |
+| Order independence: shuffling file discovery order gives byte-identical JSON | 5.5, 15.1, 15.3 |
+| ID stability: inserting blank lines or unrelated functions keeps every finding ID | 10.3 |
+
+Example-based tests cover each acceptance criterion in its module's test file. The CLI is tested through `CliRunner` for exit codes 0, 1 and 2, `--fail-on`, and that `fix` without `--apply` changes no file.
+
+Two rules get dedicated tests because they are easy to get subtly wrong:
+
+- `REQ-` pre-filter (4.6, 4.7): a file with a syntax error and no `REQ-` is skipped with no error; the same file with `REQ-` in a comment gives a `python_syntax` error; a file that is not valid UTF-8 is skipped without `REQ-` and gives an `encoding` error with it.
+- Coverage (5.6, 5.7): `REQ-2` covers `REQ-2` and `REQ-2.1`; `REQ-1` does not cover `REQ-10` or `REQ-10.1`; `REQ-2.1` does not cover `REQ-2`. An element tagged `REQ-2` pairs with a lone declaration linked to `REQ-2.1`. An element tagged `REQ-2.1` does not pair with a declaration linked only to `REQ-2`, but still traces requirement 2.
+
+Determinism: a test scans the same fixture twice and also scans a CRLF copy of it, and requires byte-identical JSON and Markdown.
+
+The example target (Requirement 17):
+
+- On the main branch, a scan of `examples/candy_ledger` must give only ALIVE findings, UNTRACED 0 and exit 0.
+- For the `haunted` branch, the test runs `git archive --format=tar haunted examples/candy_ledger` and extracts it with `tarfile` into a temporary folder, so the working tree never switches branch. It then requires exactly the four seeded findings and exit 1. If the `haunted` ref is missing, the test fails with a message saying how to fetch it.
+- A FastAPI check imports the example app and calls `app.openapi()`. This proves `@implements` leaves the endpoints intact (3.2) without needing an HTTP client. It is why `tech.md` lists `fastapi` as a dev dependency as well as a demo one.

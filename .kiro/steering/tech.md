@@ -1,0 +1,68 @@
+---
+inclusion: always
+---
+
+# Tech: Revenant
+
+## Stack
+
+Python 3.12, with Pydantic v2 for models, Typer for the CLI, and pytest + Hypothesis for tests.
+
+## Deterministic detection
+
+- The detection path must be deterministic: the same spec and code always produce the same result.
+- Never use an LLM to decide whether drift exists.
+- LLMs may only draft fix suggestions, and those are always labelled as suggestions.
+
+## Parsing
+
+- Parse code with the standard library `ast` module. `ast` drops comments, so find `# spec:` comments with the standard library `tokenize` module.
+- Parse spec markdown with a small hand-written parser. No heavy dependencies, so no third-party markdown library.
+
+## Spec tags
+
+- Main form: `@implements("REQ-1.2")`. It accepts multiple IDs: `@implements("REQ-1.2", "REQ-3.1")`.
+- `implements` lives in `revenant.runtime`, a tiny module that imports only the standard library.
+- Fallback: a `# spec: REQ-1.2` comment directly above a `def` or `class`, or directly above its first decorator. Only decorator lines may come between the comment and the `def` or `class`; a blank line or other code breaks the link. One comment may list several IDs separated by commas.
+- IDs must fully match `REQ-\d+(\.\d+)*`. A tag may qualify an ID with its spec folder name: the full tag reference must match `(?:[a-z0-9]+(?:-[a-z0-9]+)*/)?REQ-\d+(?:\.\d+)*`, for example `candy-ledger/REQ-1.2`. Compile both patterns with `re.ASCII`, because in Python `\d` also matches non-ASCII digits.
+- An unqualified ID resolves only when exactly one spec defines it. If several specs define it, the scan reports a tool error.
+- The scanner reads tags from source only. It never imports or runs the scanned code.
+
+## Testing
+
+- Property-based tests with Hypothesis are required for the parsers.
+
+## CLI
+
+Commands: `revenant scan` detects and reports drift. `revenant fix <finding-id> --direction spec|code` prints a fix for one HAUNTED finding, and writes it only when `--apply` is given. There is no separate `apply` command.
+
+Exit codes for `revenant scan`, so it can run headless in CI:
+
+- `0`: no drift.
+- `1`: any HAUNTED, DEAD or GHOST finding.
+- `2`: tool error, for example a spec that fails to parse.
+
+`--fail-on` chooses which statuses cause exit 1. The default is all three: HAUNTED, DEAD and GHOST. The UNTRACED count never affects the exit code.
+
+Exit codes for `revenant fix`: `0` when the fix was printed or applied, `2` on a tool error, for example an unknown finding ID or a finding that is not HAUNTED.
+
+## Git
+
+- Commit after each completed task in `tasks.md`, with a message that names the task and what it did, for example `Task 1.5: parse requirements.md into Requirement models`.
+- The only author is the one in git config (Vishwa). Never add `Co-authored-by` lines, or Kiro or AI attribution, to commits.
+- Never change git config.
+
+## Output formats
+
+- JSON for machines.
+- Markdown for humans.
+
+## Dependencies
+
+Keep dependencies minimal. Every new dependency needs a one-line justification in this list. Add the line in the same change that adds the dependency.
+
+- `pydantic` (v2): data models.
+- `typer`: CLI.
+- `pytest` (dev): test runner.
+- `hypothesis` (dev): property-based tests, required for the parsers.
+- `fastapi` (demo and dev only): runs the `examples/candy_ledger` sample app, and lets a test check that `@implements` leaves its endpoints intact. The `revenant` package does not depend on it.
