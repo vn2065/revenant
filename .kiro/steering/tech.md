@@ -32,6 +32,7 @@ Python 3.11 or later (`requires-python = ">=3.11"`), with Pydantic v2 for models
 ## Testing
 
 - Property-based tests with Hypothesis are required for the parsers.
+- Test thoroughly after every task: cover every criterion the task lists, including edge cases and error paths; run the whole suite, where warnings count as errors; and run the task's demo or CLI check. A task is done only when all of it passes.
 
 ## CLI
 

@@ -31,3 +31,4 @@ packages = ["src/revenant"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--import-mode=importlib"
+filterwarnings = ["error"]
