@@ -10,6 +10,7 @@ Working rules for every task:
 - Commit when the task is done, as described in the Git section of `tech.md`: one commit per task, with a message naming the task and what it did, and no co-author or AI trailers.
 - Tag new code in `src/revenant/` with qualified IDs, for example `@implements("drift-detector-core/REQ-6.1")`. Qualified IDs are required because `drift-detector-hardening` also defines `REQ-1` to `REQ-4`. Each tagged declaration then moves from DEAD to ALIVE in the save hook's summary.
 - Never touch the seeded drift on the `haunted` branch (see `examples.md`).
+- Keep tagged test fixtures out of reach of a scan of this repository: put them in source strings, temporary files, or inside test functions, never as top-level tagged definitions in a test module. Test files contain `REQ-`, so they pass the pre-filter and are scanned.
 
 - [ ] 1. Slice 1 (target: Nov 11): parse specs, read `@implements` tags, detect signature drift, report in Markdown
 
@@ -33,7 +34,7 @@ Working rules for every task:
   - Tests in `tests/test_runtime.py`: it returns the same object for functions and classes; it raises `ValueError` for no IDs and for malformed IDs, including a non-ASCII digit; and a subprocess that imports `revenant.runtime` loads no `pydantic` or `typer`.
   - _Requirements: 3.1, 3.2, 3.3, 3.4_
 
-- [ ] 1.4 Find and read project files
+- [x] 1.4 Find and read project files
   - `project.py`: discover specs and `.py` files with the exclusions and nested-project rule; read files with LF normalisation and remember CRLF and BOM; apply the `b"REQ-"` pre-filter before decoding.
   - Tests in `tests/test_project.py`: excluded and nested folders are skipped; results are sorted; CRLF and BOM are recorded; a file without `REQ-` returns `None` even when it is broken or not valid UTF-8; a non-UTF-8 file with `REQ-` gives an `encoding` error; a missing `.kiro/specs/` gives a `discovery` error.
   - _Requirements: 1.1, 1.6, 4.1, 4.2, 4.7, 15.1_

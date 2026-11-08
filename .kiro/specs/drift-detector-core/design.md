@@ -32,7 +32,7 @@ This follows `structure.md`, which lists the three top-level modules this design
 | --- | --- | --- |
 | `runtime.py` | `implements` decorator; standard library only | 3.1 to 3.4 |
 | `models.py` | All shared Pydantic models: shapes, spec model, findings, report | 10, 14.2 |
-| `project.py` | Find specs and Python files; skip files without `REQ-`; read files and record encoding and line endings | 1.1, 4.1, 4.2, 4.7, 15.1 |
+| `project.py` | Find specs and Python files; skip files without `REQ-`; read files and record encoding and line endings | 1.1, 1.6, 4.1, 4.2, 4.7, 15.1 |
 | `spec_parser/requirements_parser.py` | `requirements.md` to `Requirement` models | 1.2 to 1.5 |
 | `spec_parser/design_parser.py` | `## Interfaces` blocks to `InterfaceDeclaration` models | 2.1 to 2.8 |
 | `spec_parser/spec_loader.py` | Build `Spec` models for every spec in the project | 1.1, 1.6 |
@@ -71,10 +71,12 @@ These rules apply in every module and implement Requirement 15:
 
 ### Project reading (`project.py`)
 
-- Specs: each direct subfolder of `<root>/.kiro/specs/` that contains `requirements.md`, sorted by name.
+- Specs (`discover_specs`): each direct subfolder of `<root>/.kiro/specs/` that contains a `requirements.md` file, as folder names sorted by code point. A missing project folder, a missing `.kiro/specs/` folder, or one with no spec in it is a `discovery` error (1.6).
 - Python files: a walk of the root that prunes hidden directories, `__pycache__`, `venv`, `node_modules`, `build`, `dist`, `site-packages`, and any subdirectory containing `.kiro/specs/` (a nested project, such as `examples/candy_ledger/` when Revenant scans itself). Results are sorted by relative path.
 - Pre-filter (4.7): a Python file's raw bytes are checked for `b"REQ-"` before anything else. A file without it is skipped: `read_source_file` returns `None`, and the file is never decoded or parsed, so it cannot cause an error. Every tag contains that text, so no tag is lost. Specs are never pre-filtered.
-- Reading: bytes are decoded as UTF-8, with a UTF-8 BOM removed and remembered. A file that passes the pre-filter but does not decode becomes a `ScanError` of kind `encoding`. `newline` is `"\r\n"` if the file contains CRLF, otherwise `"\n"`.
+- Reading: bytes are decoded as UTF-8, with a UTF-8 BOM removed and remembered. A file that passes the pre-filter but does not decode becomes a `ScanError` of kind `encoding`, located at the line of the first bad byte. A file that cannot be read at all is a `discovery` error.
+- Line endings: `newline` is `"\r\n"` if the file contains CRLF, otherwise `"\r"` if it contains a bare CR, otherwise `"\n"`. The text is normalised to LF, bare CRs included, because Python's parser treats a bare CR as a line break too. Downstream code must split text on `"\n"` only, never with `str.splitlines()`, which also breaks on characters such as form feed and `\u2028` and would shift line numbers away from `ast`'s.
+- Error messages name files by their relative path only, so no absolute path reaches a report (15.2).
 
 ### Requirements parsing (`spec_parser/requirements_parser.py`)
 
@@ -497,6 +499,14 @@ def read_source_file(project_root: Path, relative_path: str) -> SourceFile | Sca
 
 
 def read_spec_file(project_root: Path, relative_path: str) -> SourceFile | ScanError: ...
+```
+
+Spec discovery.
+
+Implements: REQ-1.1, REQ-1.6
+
+```python
+def discover_specs(project_root: Path) -> list[str] | ScanError: ...
 ```
 
 Spec parsing.
