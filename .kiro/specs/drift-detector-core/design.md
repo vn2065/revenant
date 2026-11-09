@@ -116,14 +116,17 @@ A line-based state machine. It never guesses: a line that looks like structure b
 
 ### Canonical annotations (`code_scanner/annotations.py`)
 
-An `ast.NodeTransformer` rewrites, then `ast.unparse` prints:
+`canonical_annotation` copies the node, so the caller's tree is never changed. An `ast.NodeTransformer` then rewrites the copy from the leaves up, and `ast.unparse` prints it, which removes formatting differences such as spacing, quote style and redundant parentheses:
 
 - `Optional[X]` becomes `X | None`.
-- `Union[A, B, ...]` becomes `A | B | ...`, keeping member order.
+- `Union[A, B, ...]` becomes `A | B | ...`, keeping member order. `Union[A]` becomes `A`.
+- Unions are flattened into one left-to-right chain, so `Union[A, Union[B, C]]`, `A | (B | C)` and `A | B | C` print the same.
 - `typing.Name` becomes `Name`.
 - `List`, `Dict`, `Set`, `FrozenSet`, `Tuple`, `Type` become `list`, `dict`, `set`, `frozenset`, `tuple`, `type`.
 
-Defaults are printed with `ast.unparse` only. The function is idempotent: canonicalising canonical text returns it unchanged.
+Nothing else is treated as equal. In particular, member order matters (`None | int` is not `int | None`), duplicates are kept, a quoted forward reference (`"Candy"`) is not `Candy`, other `typing` names such as `Sequence` keep their spelling, and only the literal `typing.` prefix is removed (not `t.` after `import typing as t`).
+
+`canonical_default` prints a default with `ast.unparse` only, so `"a"` and `'a'`, or `1_000` and `1000`, are equal. Both functions are idempotent: canonicalising canonical text returns it unchanged.
 
 ### Tag reading (`code_scanner/tags.py`)
 
@@ -536,23 +539,41 @@ Implements: REQ-2.1, REQ-2.2, REQ-2.3, REQ-2.4, REQ-2.6, REQ-2.7
 def parse_design(text: str, file: str, spec_name: str, known_ids: frozenset[str]) -> tuple[list[InterfaceDeclaration], list[ScanError]]: ...
 ```
 
-Code scanning, canonical annotations and rendering.
+Source scanning.
 
-Implements: REQ-4.3, REQ-6.2, REQ-16.1
+Implements: REQ-4.3, REQ-4.4, REQ-4.6
 
 ```python
 def scan_source(source: SourceFile) -> tuple[list[CodeElement], list[ScanError]]: ...
+```
 
+Canonical annotations and defaults.
 
+Implements: REQ-6.2, REQ-7.4
+
+```python
 def canonical_annotation(node: ast.expr) -> str: ...
 
 
+def canonical_default(node: ast.expr) -> str: ...
+```
+
+Declaration extraction.
+
+Implements: REQ-4.4, REQ-4.5, REQ-7.1, REQ-7.2
+
+```python
 def extract_signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> FunctionSignature: ...
 
 
 def extract_class(node: ast.ClassDef) -> ClassShape: ...
+```
 
+Rendering.
 
+Implements: REQ-16.1
+
+```python
 def render_signature(signature: FunctionSignature, indent: str = "") -> str: ...
 
 

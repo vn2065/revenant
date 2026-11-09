@@ -44,7 +44,7 @@ Working rules for every task:
   - Tests in `tests/spec_parser/test_requirements_parser.py`: headings with and without titles; multi-line criteria; numbers with gaps keep their IDs; duplicate numbers give an error naming both lines; this repository's own `requirements.md` parses to 17 requirements.
   - _Requirements: 1.2, 1.3, 1.4, 1.5_
 
-- [ ] 1.6 Canonicalise annotations and defaults
+- [x] 1.6 Canonicalise annotations and defaults
   - `code_scanner/annotations.py`: the transformer and `ast.unparse` rules from the design.
   - Property tests in `tests/code_scanner/test_annotations.py` (Hypothesis): canonicalisation is idempotent, and every listed equivalent spelling of a generated annotation canonicalises to the same text.
   - _Requirements: 6.2_
