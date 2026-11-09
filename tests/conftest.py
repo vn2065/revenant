@@ -4,6 +4,10 @@ import ast
 from pathlib import Path
 
 import pytest
+from hypothesis import settings
+
+# `pytest --hypothesis-profile=thorough` runs every property test with 2,000 examples.
+settings.register_profile("thorough", max_examples=2000, deadline=None)
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 DESIGN_FILE = REPOSITORY_ROOT / ".kiro" / "specs" / "drift-detector-core" / "design.md"

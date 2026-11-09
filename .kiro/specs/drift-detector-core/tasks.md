@@ -39,7 +39,7 @@ Working rules for every task:
   - Tests in `tests/test_project.py`: excluded and nested folders are skipped; results are sorted; CRLF and BOM are recorded; a file without `REQ-` returns `None` even when it is broken or not valid UTF-8; a non-UTF-8 file with `REQ-` gives an `encoding` error; a missing `.kiro/specs/` gives a `discovery` error.
   - _Requirements: 1.1, 1.6, 4.1, 4.2, 4.7, 15.1_
 
-- [ ] 1.5 Parse requirements.md
+- [x] 1.5 Parse requirements.md
   - `spec_parser/requirements_parser.py`: the line-based parser from the design, which skips fenced blocks and assigns IDs from the written numbers.
   - Tests in `tests/spec_parser/test_requirements_parser.py`: headings with and without titles; multi-line criteria; numbers with gaps keep their IDs; duplicate numbers give an error naming both lines; this repository's own `requirements.md` parses to 17 requirements.
   - _Requirements: 1.2, 1.3, 1.4, 1.5_

@@ -80,13 +80,16 @@ These rules apply in every module and implement Requirement 15:
 
 ### Requirements parsing (`spec_parser/requirements_parser.py`)
 
-A line-based state machine that skips fenced code blocks entirely:
+A line-based state machine. It never guesses: a line that looks like structure but is malformed is a `spec_syntax` error rather than silently ignored, because an ignored heading or criterion would surface later as a misleading GHOST or UNTRACED.
 
-- `### Requirement N` or `### Requirement N: Title` starts requirement N (regex `^### Requirement (\d+)(?::\s*(.+))?\s*$`).
-- `**User Story:**` text up to the next blank line is the user story.
-- `#### Acceptance Criteria` starts the criteria list. Each line matching `^(\d+)\.\s+(.*)$` starts criterion M; following non-blank lines that are not a new item or heading continue its text.
-- Any other `#`, `##` or `###` heading ends the current requirement.
-- IDs are `REQ-N` and `REQ-N.M` from the written numbers. A repeated number is a `spec_syntax` error naming both lines.
+- Skipped regions: fenced code blocks (up to three spaces of indent, three or more backticks or tildes, closed by the same character at least as many times) and HTML comments (`<!--` at the start of a line, up to the line containing `-->`). Nothing inside them counts, so a commented-out requirement is gone. A fence or comment that is never closed is an error.
+- `### Requirement N` or `### Requirement N: Title` starts requirement N (`^### Requirement (\d+)(?::[ \t]*(.*?))?[ \t]*$`, ASCII digits only). An empty title is `None`. Two near misses are errors, in any letter case: a level-3 heading whose text starts with the word "requirement" (`### Requirement One`, `### Requirement 1 - Title`, `### Requirement ٣`), and a heading at any level where that word is followed by a number (`## Requirement 1`). `## Requirements` and `## Requirement traceability` are ordinary headings.
+- `**User Story:**` (or `**User Story**:`) starts the user story; it continues to the next blank line or heading.
+- `#### Acceptance Criteria` starts the criteria list. Inside a requirement, any other heading or label line that reads "acceptance criteria", such as `### Acceptance Criteria` or `**Acceptance Criteria**`, is an error. Each line matching `^(\d+)\.(?:[ \t]+(.*))?$` at column 0 starts criterion M. A following non-blank line continues it if it comes straight after, or if it is indented after a blank line, as in Markdown. A non-indented paragraph after a blank line belongs to no criterion. A column-0 line that looks like another kind of list item (`- x`, `* x`, `1) x`, `1.5 x`) is an error, since only numbered items get IDs.
+- Text is stripped line by line and joined with single spaces.
+- Headings may be indented by up to three spaces, as in Markdown. A `####` or deeper heading ends the criteria list; a `#`, `##` or `###` heading ends the requirement. Text outside requirements, such as the introduction and glossary, is ignored.
+- IDs are `REQ-N` and `REQ-N.M` from the written numbers, so `### Requirement 007` is requirement 7. A repeated number is an error naming both lines; the first occurrence is kept.
+- Requirements and criteria are returned in file order. Lines may end in a stray `\r`, which is ignored.
 
 ### Design parsing (`spec_parser/design_parser.py`)
 
@@ -509,17 +512,27 @@ Implements: REQ-1.1, REQ-1.6
 def discover_specs(project_root: Path) -> list[str] | ScanError: ...
 ```
 
-Spec parsing.
+Spec loading.
 
-Implements: REQ-1.1, REQ-1.2, REQ-2.1
+Implements: REQ-1.1, REQ-1.6, REQ-2.8
 
 ```python
 def load_specs(project_root: Path) -> tuple[list[Spec], list[ScanError]]: ...
+```
 
+Requirements parsing.
 
+Implements: REQ-1.2, REQ-1.3, REQ-1.4, REQ-1.5
+
+```python
 def parse_requirements(text: str, file: str) -> tuple[list[Requirement], list[ScanError]]: ...
+```
 
+Design parsing.
 
+Implements: REQ-2.1, REQ-2.2, REQ-2.3, REQ-2.4, REQ-2.6, REQ-2.7
+
+```python
 def parse_design(text: str, file: str, spec_name: str, known_ids: frozenset[str]) -> tuple[list[InterfaceDeclaration], list[ScanError]]: ...
 ```
 

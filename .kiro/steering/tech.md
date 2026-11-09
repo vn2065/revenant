@@ -56,7 +56,7 @@ Exit codes for `revenant fix`: `0` when the fix was printed or applied, `2` on a
 ## Commands
 
 - Set up: `py -3.11 -m venv .venv`, then `.venv\Scripts\python.exe -m pip install -e ".[dev]"`.
-- Test: `.venv\Scripts\python.exe -m pytest`.
+- Test: `.venv\Scripts\python.exe -m pytest`. For a long property-test run, add `--hypothesis-profile=thorough` (2,000 examples per property test).
 - Run: `.venv\Scripts\revenant.exe --help`, or `.venv\Scripts\python.exe -m revenant --help`.
 
 ## Output formats
