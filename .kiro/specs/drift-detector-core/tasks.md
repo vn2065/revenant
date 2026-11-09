@@ -49,7 +49,7 @@ Working rules for every task:
   - Property tests in `tests/code_scanner/test_annotations.py` (Hypothesis): canonicalisation is idempotent, and every listed equivalent spelling of a generated annotation canonicalises to the same text.
   - _Requirements: 6.2_
 
-- [ ] 1.7 Extract function signatures
+- [x] 1.7 Extract function signatures
   - `code_scanner/declarations.py`: `extract_signature` (all five parameter kinds, defaults aligned to positions, `is_async` recorded), and `extract_class` for plain classes and their methods. Models come in task 3.1.
   - Tests in `tests/code_scanner/test_declarations.py`: each parameter kind; defaults on positional-only and keyword-only parameters; `async def`; methods keep `self`.
   - _Requirements: 4.4_

@@ -102,8 +102,10 @@ A line-based state machine. It never guesses: a line that looks like structure b
 
 ### Declaration extraction (`code_scanner/declarations.py`)
 
-- Functions: parameters come from `ast.arguments` in source order: `posonlyargs`, `args`, `vararg`, `kwonlyargs`, `kwarg`. Positional defaults align with the last parameters of `posonlyargs + args`. Each parameter records its kind, canonical annotation and canonical default. `is_async` is recorded for rendering but never compared (6.3).
+- Functions: parameters come from `ast.arguments` in source order: `posonlyargs`, `args`, `vararg`, `kwonlyargs`, `kwarg`. Positional defaults align with the last parameters of `posonlyargs + args`; keyword-only defaults come from `kw_defaults`, where a missing default is `None`. A bare `*` adds no parameter. Each parameter records its kind, canonical annotation and canonical default. `is_async` is recorded for rendering but never compared (6.3). Decorators, the docstring and the body are not read.
+- Methods: every `def` or `async def` directly in the class body, in source order, with `self` or `cls` kept as written. Functions nested in methods or in `if` blocks, and nested classes, are not methods. A name defined twice, as with `@overload` or a property and its setter, appears twice.
 - Classes: a class is a Pydantic model if a base is `BaseModel` or ends in `.BaseModel`, and a dataclass if a decorator is `dataclass` or `dataclasses.dataclass`, called or not.
+- Grammar: `ast` parses with the running Python's grammar, so Revenant must run on a Python at least as new as the syntax of the code it scans. Type parameters (`def f[T]`, Python 3.12) are not part of a signature.
 - Fields: each `AnnAssign` with a plain name target, skipping `ClassVar[...]` (with or without `typing.`), names starting with `_`, and `model_config`. The default is read from the value:
 
 | Value | Required | Default | Default factory |
@@ -560,12 +562,15 @@ def canonical_default(node: ast.expr) -> str: ...
 
 Declaration extraction.
 
-Implements: REQ-4.4, REQ-4.5, REQ-7.1, REQ-7.2
+Implements: REQ-4.4
 
 ```python
 def extract_signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> FunctionSignature: ...
+```
 
+Implements: REQ-4.4, REQ-4.5, REQ-7.1, REQ-7.2
 
+```python
 def extract_class(node: ast.ClassDef) -> ClassShape: ...
 ```
 
