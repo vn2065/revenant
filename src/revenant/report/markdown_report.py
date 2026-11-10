@@ -1,0 +1,127 @@
+"""Render a report as Markdown for people (Requirements 14.3 to 14.5).
+
+Layout: a title, the summary counts, the errors if there are any, one section per spec with
+one subsection per requirement (in numeric order), and a Ghosts section. A finding that names
+several requirements appears under its lowest one. Status words are the exact vocabulary,
+and the output depends only on the report, so the same report always renders the same text.
+"""
+
+import re
+from collections import defaultdict
+
+from revenant.drift.linking import requirement_sort_key
+from revenant.models import Finding, Report, ScanError, Status
+from revenant.runtime import implements
+
+NO_REQUIREMENT = "(no requirement)"
+
+
+@implements("drift-detector-core/REQ-14.3", "drift-detector-core/REQ-14.4", "drift-detector-core/REQ-14.5")
+def render_markdown(report: Report) -> str:
+    """Return the Markdown report for `report`, ending with a newline."""
+    lines = ["# Revenant report", ""]
+    lines += _summary(report)
+    if report.errors:
+        lines += _errors(report.errors)
+    grouped: dict[str, dict[str, list[Finding]]] = defaultdict(lambda: defaultdict(list))
+    for finding in report.findings:
+        if finding.status is Status.GHOST:
+            continue
+        grouped[finding.spec or ""][_first_requirement(finding)].append(finding)
+    for spec in sorted(grouped):
+        lines += [f"## {spec or '(no spec)'}", ""]
+        for requirement in sorted(grouped[spec], key=_requirement_order):
+            lines += [f"### {requirement}", ""]
+            for finding in sorted(grouped[spec][requirement], key=lambda item: (item.subject, item.id)):
+                lines += _finding(finding, level=4)
+    lines += _ghosts(report.findings)
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def _summary(report: Report) -> list[str]:
+    summary = report.summary
+    untraced = ", ".join(summary.untraced_requirements) if summary.untraced_requirements else "none"
+    return [
+        "## Summary",
+        "",
+        "| Status | Count |",
+        "| --- | --- |",
+        f"| ALIVE | {summary.alive} |",
+        f"| HAUNTED | {summary.haunted} |",
+        f"| DEAD | {summary.dead} |",
+        f"| GHOST | {summary.ghost} |",
+        "",
+        f"UNTRACED: {summary.untraced} (not a finding; requirements with no interface and no tag: {untraced})",
+        "",
+    ]
+
+
+def _errors(errors: tuple[ScanError, ...]) -> list[str]:
+    lines = ["## Errors", ""]
+    for error in errors:
+        where = f"{error.location.file}:{error.location.line}: " if error.location is not None else ""
+        lines.append(f"- {error.kind.value}: {where}{error.message}")
+    return [*lines, ""]
+
+
+def _ghosts(findings: tuple[Finding, ...]) -> list[str]:
+    ghosts = sorted((finding for finding in findings if finding.status is Status.GHOST), key=lambda item: item.id)
+    lines = ["## Ghosts", ""]
+    if not ghosts:
+        return [*lines, "No ghost findings.", ""]
+    for finding in ghosts:
+        lines += _finding(finding, level=3)
+    return lines
+
+
+def _finding(finding: Finding, level: int) -> list[str]:
+    heading = "#" * level
+    lines = [f"{heading} {finding.status.value} {finding.subject}", ""]
+    lines.append(f"- Severity: {finding.severity.value}")
+    if finding.spec_location is not None:
+        lines.append(f"- Spec location: `{finding.spec_location.file}:{finding.spec_location.line}`")
+    if finding.code_location is not None:
+        lines.append(f"- Code location: `{finding.code_location.file}:{finding.code_location.line}`")
+    lines.append("")
+    if finding.differences:
+        lines += ["| Kind | Subject | Spec | Code |", "| --- | --- | --- | --- |"]
+        for difference in finding.differences:
+            lines.append(
+                f"| {_cell(difference.kind.value)} | {_cell(difference.subject)} | {_cell(difference.spec_value)} | {_cell(difference.code_value)} |"
+            )
+        lines.append("")
+    for proposal in finding.fixes:
+        lines += [f"Fix, direction `{proposal.direction.value}`, for `{proposal.target_file}`:", ""]
+        lines += [f"- {note}" for note in proposal.notes]
+        if proposal.notes:
+            lines.append("")
+        fence = _fence(proposal.diff)
+        lines += [f"{fence}diff", proposal.diff.rstrip("\n"), fence, ""]
+    if finding.hint is not None:
+        lines += [f"Hint: {finding.hint}", ""]
+    return lines
+
+
+def _first_requirement(finding: Finding) -> str:
+    if not finding.requirement_ids:
+        return NO_REQUIREMENT
+    return f"{min(finding.requirement_ids, key=requirement_sort_key)}"
+
+
+def _requirement_order(requirement: str) -> tuple[int, tuple[int, ...]]:
+    if requirement == NO_REQUIREMENT:
+        return (1, ())
+    return (0, requirement_sort_key(requirement))
+
+
+def _cell(text: str | None) -> str:
+    """Escape a table cell: pipes are escaped and line breaks become spaces."""
+    if text is None:
+        return "(none)"
+    return text.replace("\\", "\\\\").replace("|", "\\|").replace("\r", " ").replace("\n", " ")
+
+
+def _fence(text: str) -> str:
+    """Return a code fence longer than any run of backticks in `text`, so the diff cannot close it."""
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    return "`" * max(3, longest + 1)

@@ -756,15 +756,20 @@ def propose_fixes(finding: Finding, pairing: Pairing, design_source: SourceFile,
 def apply_fix_plan(project_root: Path, plan: FixPlan) -> Path: ...
 ```
 
-Report rendering.
+Markdown report.
 
-Implements: REQ-14.1, REQ-14.3
+Implements: REQ-14.3, REQ-14.4, REQ-14.5
+
+```python
+def render_markdown(report: Report) -> str: ...
+```
+
+JSON report (task 3.6).
+
+Implements: REQ-14.1, REQ-14.2
 
 ```python
 def render_json(report: Report) -> str: ...
-
-
-def render_markdown(report: Report) -> str: ...
 ```
 
 Engine.

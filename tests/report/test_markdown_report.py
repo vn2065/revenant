@@ -1,0 +1,262 @@
+import ast
+from pathlib import Path
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from revenant.models import (
+    Difference,
+    DifferenceKind,
+    Direction,
+    ErrorKind,
+    Finding,
+    FixProposal,
+    Location,
+    Report,
+    ScanError,
+    Severity,
+    Status,
+    Summary,
+)
+from revenant.report.markdown_report import render_markdown
+from revenant.runtime import REQUIREMENTS_ATTRIBUTE
+
+REPORT_FILE = Path(__file__).resolve().parents[2] / "src" / "revenant" / "report" / "markdown_report.py"
+SPEC_LOCATION = Location(file=".kiro/specs/candy-ledger/design.md", line=41)
+CODE_LOCATION = Location(file="candy_ledger/routes.py", line=18)
+
+
+def finding(
+    name: str,
+    ids: tuple[str, ...] = ("REQ-2.1",),
+    status: Status = Status.ALIVE,
+    spec: str | None = "candy-ledger",
+    **extra: object,
+) -> Finding:
+    severity = Severity.LOW if status is Status.HAUNTED else Severity.NONE
+    return Finding(
+        id=f"{spec}/{ids[0]}/{name}" if spec else f"ghost/{name}",
+        status=status,
+        severity=severity,
+        spec=spec,
+        requirement_ids=ids,
+        subject=name,
+        spec_location=SPEC_LOCATION if spec else None,
+        code_location=CODE_LOCATION,
+        **extra,
+    )
+
+
+def summary(alive: int = 0, haunted: int = 0, dead: int = 0, ghost: int = 0, untraced: int = 0, ids: tuple[str, ...] = ()) -> Summary:
+    return Summary(alive=alive, haunted=haunted, dead=dead, ghost=ghost, untraced=untraced, untraced_requirements=ids)
+
+
+def report_with(*findings: Finding, counts: Summary | None = None, errors: tuple[ScanError, ...] = ()) -> Report:
+    return Report(tool_version="0.1.0", summary=counts or summary(), findings=tuple(findings), errors=errors)
+
+
+def headings(text: str) -> list[str]:
+    return [line for line in text.splitlines() if line.startswith("#")]
+
+
+# Summary (14.3, 14.5)
+
+
+def test_the_report_opens_with_the_summary_counts_and_the_untraced_line() -> None:
+    text = render_markdown(report_with(counts=summary(alive=3, haunted=1, dead=2, ghost=1, untraced=1, ids=("candy-ledger/REQ-5",))))
+
+    assert text.startswith("# Revenant report\n\n## Summary\n")
+    assert "| ALIVE | 3 |" in text and "| HAUNTED | 1 |" in text and "| DEAD | 2 |" in text and "| GHOST | 1 |" in text
+    assert "UNTRACED: 1 (not a finding; requirements with no interface and no tag: candy-ledger/REQ-5)" in text
+
+
+def test_an_empty_report_says_so_in_every_section() -> None:
+    text = render_markdown(report_with())
+
+    assert "UNTRACED: 0 (not a finding; requirements with no interface and no tag: none)" in text
+    assert "No ghost findings." in text
+    assert text.endswith("\n") and not text.endswith("\n\n")
+
+
+def test_status_words_are_the_exact_vocabulary() -> None:
+    text = render_markdown(report_with(finding("add_candy", status=Status.ALIVE), finding("list_candy", status=Status.HAUNTED)))
+
+    assert "#### ALIVE add_candy" in text
+    assert "#### HAUNTED list_candy" in text
+
+
+# Grouping and order (14.3)
+
+
+def test_specs_and_requirements_are_grouped_in_order_and_numbers_sort_numerically() -> None:
+    text = render_markdown(
+        report_with(
+            finding("ten", ids=("REQ-10",)),
+            finding("two", ids=("REQ-2",)),
+            finding("other", ids=("REQ-1",), spec="archive"),
+            finding("two_one", ids=("REQ-2.1",)),
+        )
+    )
+
+    assert headings(text) == [
+        "# Revenant report",
+        "## Summary",
+        "## archive",
+        "### REQ-1",
+        "#### ALIVE other",
+        "## candy-ledger",
+        "### REQ-2",
+        "#### ALIVE two",
+        "### REQ-2.1",
+        "#### ALIVE two_one",
+        "### REQ-10",
+        "#### ALIVE ten",
+        "## Ghosts",
+    ]
+
+
+def test_a_finding_with_several_requirements_appears_under_its_lowest() -> None:
+    text = render_markdown(report_with(finding("shared", ids=("REQ-10", "REQ-2.1", "REQ-2"))))
+
+    assert "### REQ-2\n\n#### ALIVE shared" in text
+    assert text.count("#### ALIVE shared") == 1
+
+
+def test_findings_within_a_requirement_are_sorted_by_subject() -> None:
+    text = render_markdown(report_with(finding("zeta", ids=("REQ-2",)), finding("alpha", ids=("REQ-2",))))
+
+    assert text.index("#### ALIVE alpha") < text.index("#### ALIVE zeta")
+
+
+# Details (14.4)
+
+
+def test_a_haunted_finding_shows_its_differences_and_both_proposals_with_notes() -> None:
+    haunted = finding(
+        "add_candy",
+        status=Status.HAUNTED,
+        differences=(Difference(kind=DifferenceKind.PARAMETER_DEFAULT, subject="count", spec_value="1", code_value="10"),),
+        fixes=(
+            FixProposal(
+                finding_id="candy-ledger/REQ-2.1/add_candy",
+                direction=Direction.SPEC,
+                target_file=".kiro/specs/candy-ledger/design.md",
+                diff="--- a/design.md\n+++ b/design.md\n@@ -1 +1 @@\n-x = 1\n+x = 10\n",
+                notes=("Callers may still use the old name.",),
+            ),
+            FixProposal(
+                finding_id="candy-ledger/REQ-2.1/add_candy",
+                direction=Direction.CODE,
+                target_file="candy_ledger/routes.py",
+                diff="--- a/routes.py\n+++ b/routes.py\n",
+            ),
+        ),
+    )
+
+    text = render_markdown(report_with(haunted))
+
+    assert "| parameter_default | count | 1 | 10 |" in text
+    assert "Fix, direction `spec`, for `.kiro/specs/candy-ledger/design.md`:" in text
+    assert "- Callers may still use the old name." in text
+    assert "```diff\n--- a/design.md\n+++ b/design.md\n@@ -1 +1 @@\n-x = 1\n+x = 10\n```" in text
+    assert "Fix, direction `code`, for `candy_ledger/routes.py`:" in text
+    assert "- Severity: low" in text
+
+
+def test_dead_and_ghost_findings_show_hints_and_never_diffs() -> None:
+    dead = Finding(
+        id="candy-ledger/REQ-2.1/add_candy",
+        status=Status.DEAD,
+        severity=Severity.HIGH,
+        spec="candy-ledger",
+        requirement_ids=("REQ-2.1",),
+        subject="add_candy",
+        spec_location=SPEC_LOCATION,
+        hint='No code is linked to `add_candy`. Tag its implementation with `@implements("candy-ledger/REQ-2.1")`.',
+    )
+    ghost = Finding(
+        id="ghost/candy_ledger/routes.py/add_candy/REQ-9",
+        status=Status.GHOST,
+        severity=Severity.MEDIUM,
+        spec=None,
+        requirement_ids=("REQ-9",),
+        subject="add_candy",
+        code_location=CODE_LOCATION,
+        hint="No spec defines `REQ-9`. Correct the tag, or add the requirement to requirements.md.",
+    )
+
+    text = render_markdown(report_with(dead, ghost))
+
+    assert "Hint: No code is linked to `add_candy`." in text
+    assert "## Ghosts" in text and "Hint: No spec defines `REQ-9`." in text
+    assert "```diff" not in text
+
+
+def test_ghosts_are_listed_in_their_own_section_after_the_specs() -> None:
+    ghost = Finding(id="ghost/x", status=Status.GHOST, severity=Severity.MEDIUM, subject="x", code_location=CODE_LOCATION, hint="hint")
+
+    text = render_markdown(report_with(finding("add_candy"), ghost))
+
+    assert text.index("## candy-ledger") < text.index("## Ghosts") < text.index("### GHOST x")
+
+
+def test_table_cells_escape_pipes_and_line_breaks() -> None:
+    haunted = finding(
+        "f",
+        status=Status.HAUNTED,
+        differences=(Difference(kind=DifferenceKind.PARAMETER_ANNOTATION, subject="a|b", spec_value="int | None", code_value="line one\nline two"),),
+    )
+
+    text = render_markdown(report_with(haunted))
+
+    assert "| parameter_annotation | a\\|b | int \\| None | line one line two |" in text
+
+
+def test_a_diff_containing_a_fence_is_wrapped_in_a_longer_fence() -> None:
+    proposal = FixProposal(finding_id="x", direction=Direction.CODE, target_file="a.py", diff="```\ninside\n```\n")
+    text = render_markdown(report_with(finding("f", status=Status.HAUNTED, fixes=(proposal,))))
+
+    assert "````diff\n```\ninside\n```\n````" in text
+
+
+def test_errors_are_listed_with_their_locations() -> None:
+    text = render_markdown(
+        report_with(errors=(ScanError(kind=ErrorKind.TAG, message="Bad tag.", location=CODE_LOCATION), ScanError(kind=ErrorKind.DISCOVERY, message="No specs."))),
+    )
+
+    assert "## Errors" in text
+    assert "- tag: candy_ledger/routes.py:18: Bad tag." in text
+    assert "- discovery: No specs." in text
+
+
+# Determinism and structure
+
+
+@given(st.permutations(range(4)))
+def test_the_order_of_findings_in_the_report_never_changes_the_text(order: list[int]) -> None:
+    findings = [finding("a", ids=("REQ-1",)), finding("b", ids=("REQ-2",)), finding("c", ids=("REQ-10",)), finding("d", ids=("REQ-2.1",))]
+
+    assert render_markdown(report_with(*[findings[index] for index in order])) == render_markdown(report_with(*findings))
+
+
+def test_rendering_twice_gives_identical_text() -> None:
+    report = report_with(finding("a"), finding("b", ids=("REQ-3",)))
+
+    assert render_markdown(report) == render_markdown(report)
+
+
+def test_no_absolute_path_or_timestamp_appears() -> None:
+    text = render_markdown(report_with(finding("a")))
+
+    assert ":\\" not in text and "/Users/" not in text and "2026" not in text
+
+
+@pytest.mark.parametrize("name", ["render_markdown"])
+def test_function_matches_its_design_declaration_and_carries_its_design_ids(name: str, design_interfaces) -> None:  # type: ignore[no-untyped-def]
+    declared, design_ids = design_interfaces[name]
+    implemented = next(node for node in ast.parse(REPORT_FILE.read_text(encoding="utf-8")).body if isinstance(node, ast.FunctionDef) and node.name == name)
+
+    assert ast.unparse(implemented.args) == ast.unparse(declared.args)
+    assert ast.unparse(implemented.returns) == ast.unparse(declared.returns)  # type: ignore[arg-type]
+    assert vars(render_markdown)[REQUIREMENTS_ATTRIBUTE] == tuple(f"drift-detector-core/{requirement_id}" for requirement_id in design_ids)

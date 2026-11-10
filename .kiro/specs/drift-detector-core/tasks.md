@@ -74,7 +74,7 @@ Working rules for every task:
   - Tests in `tests/drift/test_linking.py`, `test_pairing.py`, `test_comparison.py` and `test_findings.py`: the coverage cases listed in the design's Testing Strategy; an ambiguous unqualified ID; a rename paired by the rename pass; an element tagged `REQ-2` that could match two leftover declarations pairs with neither; each signature difference kind and its severity; the highest severity wins.
   - _Requirements: 3.9, 3.10, 3.11, 5.1, 5.2, 5.3, 5.4, 5.6, 5.7, 6.1, 6.3, 6.4, 10.1, 10.3, 10.4, 10.5, 10.6, 10.8_
 
-- [ ] 1.11 Render the Markdown report
+- [x] 1.11 Render the Markdown report
   - `report/markdown_report.py`: the summary first, then sections per spec and per requirement in numeric order, with differences shown as tables.
   - Tests in `tests/report/test_markdown_report.py`: summary counts; numeric order (`REQ-2` before `REQ-10`); status words exact.
   - _Requirements: 14.3, 14.5_
