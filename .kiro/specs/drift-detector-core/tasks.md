@@ -66,7 +66,7 @@ Working rules for every task:
   - Tests in `tests/code_scanner/test_tags.py` and `tests/code_scanner/test_source_scanner.py`: each import form; a non-literal argument and a malformed ID give `tag` errors; untagged code gives no elements; a file with a syntax error and `REQ-` in a comment gives a `python_syntax` error.
   - _Requirements: 3.5, 3.12, 4.3, 4.4, 4.6_
 
-- [ ] 1.10 Link, pair and compare signatures
+- [x] 1.10 Link, pair and compare signatures
   - `drift/linking.py`: resolve qualified and unqualified references, `covers`, tracing, and `ambiguous_reference` errors. GHOST findings come in task 3.4.
   - `drift/pairing.py`: candidates by coverage and kind, the name pass, the mutual rename pass, and methods by name.
   - `drift/comparison.py`: `compare_signatures` with the difference kinds from the design.

@@ -182,7 +182,7 @@ An element is a candidate for a declaration when they are the same kind (functio
 
 1. Name pass: each declaration, in sort order, pairs with the first unpaired candidate that has the same name. Other candidates with that name stay unpaired.
 2. Rename pass: a remaining declaration pairs with a remaining element when each is the other's only remaining candidate (5.3). This mutual check matters with coverage: an element tagged `REQ-2` that could stand for either of two leftover declarations, `REQ-2.1` and `REQ-2.2`, pairs with neither, and both are reported DEAD rather than guessed.
-3. Methods: for each paired class, declared methods pair with code methods of the same name (5.4).
+3. Methods: for each paired class, declared methods pair with code methods of the same name (5.4). A declared method pairs only when the code class has that method. Its element is the first element with the qualified name `Class.method` below the class's line in the same file, so a later class of the same name cannot be mistaken for it.
 
 Unpaired top-level declarations and declared methods missing from their paired class are DEAD. Methods of a DEAD class are not reported (8.2). Unpaired code elements produce no finding; they still count for tracing.
 
@@ -633,26 +633,110 @@ def render_signature(signature: FunctionSignature, indent: str = "") -> str: ...
 def render_class(shape: ClassShape, indent: str = "") -> str: ...
 ```
 
-Pairing and comparison.
+Coverage.
+
+Implements: REQ-5.6, REQ-5.7
+
+```python
+def covers(reference_id: str, target_id: str) -> bool: ...
+```
+
+Pairing model.
 
 Implements: REQ-5.1, REQ-5.6, REQ-6.1, REQ-7.3
 
 ```python
-def covers(reference_id: str, target_id: str) -> bool: ...
-
-
 class Pairing(BaseModel):
     declaration: InterfaceDeclaration
     element: CodeElement | None = None
+```
 
+Pairing.
 
+Implements: REQ-5.1, REQ-5.2, REQ-5.3, REQ-5.4, REQ-5.5
+
+```python
 def pair_declarations(spec: Spec, elements: list[CodeElement]) -> list[Pairing]: ...
+```
 
+Comparison.
 
+Implements: REQ-6.1, REQ-6.3, REQ-6.4
+
+```python
 def compare_signatures(spec_side: FunctionSignature, code_side: FunctionSignature) -> list[Difference]: ...
+```
 
+Implements: REQ-6.1, REQ-6.4
 
+```python
+def compare_shapes(spec_side: FunctionSignature | ClassShape, code_side: FunctionSignature | ClassShape) -> list[Difference]: ...
+```
+
+Model comparison (task 3.2).
+
+Implements: REQ-7.3, REQ-7.4, REQ-7.5
+
+```python
 def compare_models(spec_side: ClassShape, code_side: ClassShape) -> list[Difference]: ...
+```
+
+Linking.
+
+Implements: REQ-3.9
+
+```python
+def spec_index(specs: list[Spec]) -> dict[str, frozenset[str]]: ...
+```
+
+Implements: REQ-3.9, REQ-3.10
+
+```python
+def candidate_specs(reference: SpecReference, index: dict[str, frozenset[str]]) -> tuple[str, ...]: ...
+```
+
+Implements: REQ-3.11
+
+```python
+def ambiguous_reference_errors(elements: list[CodeElement], index: dict[str, frozenset[str]]) -> list[ScanError]: ...
+```
+
+Implements: REQ-8.3, REQ-8.4
+
+```python
+def traced_requirement_numbers(spec_name: str, elements: list[CodeElement], index: dict[str, frozenset[str]]) -> frozenset[int]: ...
+```
+
+Implements: REQ-15.3
+
+```python
+def requirement_sort_key(requirement_id: str) -> tuple[int, ...]: ...
+```
+
+Findings.
+
+Implements: REQ-10.4, REQ-10.5
+
+```python
+def severity_of(kind: DifferenceKind) -> Severity: ...
+```
+
+Implements: REQ-10.6
+
+```python
+def highest_severity(differences: list[Difference]) -> Severity: ...
+```
+
+Implements: REQ-10.1, REQ-10.3
+
+```python
+def finding_id(declaration: InterfaceDeclaration) -> str: ...
+```
+
+Implements: REQ-6.1, REQ-6.4, REQ-10.1
+
+```python
+def paired_finding(pairing: Pairing) -> Finding: ...
 ```
 
 Fixes.
