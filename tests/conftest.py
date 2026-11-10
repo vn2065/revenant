@@ -15,6 +15,26 @@ DESIGN_FILE = REPOSITORY_ROOT / ".kiro" / "specs" / "drift-detector-core" / "des
 Declaration = ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
 
 
+CANDY_REQUIREMENTS = "# Requirements Document\n\n### Requirement 2: Add candy\n\n**User Story:** As a parent, I want to add candy.\n\n#### Acceptance Criteria\n\n1. WHEN candy is added, THE ledger SHALL store it.\n"
+CANDY_DESIGN = "# Design Document\n\n## Interfaces\n\nImplements: REQ-2.1\n\n```python\ndef add_candy(name: str, count: int = 1) -> None: ...\n```\n"
+CANDY_CODE = 'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\ndef add_candy(name: str, count: int = 1) -> None:\n    pass\n'
+
+
+@pytest.fixture
+def candy_project(tmp_path: Path):  # type: ignore[no-untyped-def]
+    """Return a factory that writes a small project with one spec and one tagged function."""
+
+    def make(code: str = CANDY_CODE, design: str = CANDY_DESIGN, requirements: str = CANDY_REQUIREMENTS) -> Path:
+        (tmp_path / ".kiro/specs/candy-ledger").mkdir(parents=True)
+        (tmp_path / ".kiro/specs/candy-ledger/requirements.md").write_text(requirements, encoding="utf-8")
+        (tmp_path / ".kiro/specs/candy-ledger/design.md").write_text(design, encoding="utf-8")
+        (tmp_path / "candy_ledger").mkdir()
+        (tmp_path / "candy_ledger/routes.py").write_text(code, encoding="utf-8")
+        return tmp_path
+
+    return make
+
+
 @pytest.fixture(scope="session")
 def design_interfaces() -> dict[str, tuple[Declaration, tuple[str, ...]]]:
     """Each top-level declaration in the design's Interfaces section, with its `Implements:` IDs."""

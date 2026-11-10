@@ -1,11 +1,18 @@
 import subprocess
 import sys
+from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from revenant.cli import app
 
 runner = CliRunner()
+CHANGED_CODE = 'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\ndef add_candy(name: str, count: int = 10) -> None:\n    pass\n'
+
+
+def digests(root: Path) -> dict[str, bytes]:
+    return {path.relative_to(root).as_posix(): path.read_bytes() for path in sorted(root.rglob("*")) if path.is_file()}
 
 
 def test_help_lists_scan_and_fix() -> None:
@@ -17,13 +24,90 @@ def test_help_lists_scan_and_fix() -> None:
 
 
 def test_module_entry_point_runs_the_cli() -> None:
-    completed = subprocess.run(
-        [sys.executable, "-m", "revenant", "--help"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    completed = subprocess.run([sys.executable, "-m", "revenant", "--help"], capture_output=True, text=True, check=False)
 
     assert completed.returncode == 0
     assert "scan" in completed.stdout
     assert "fix" in completed.stdout
+
+
+def test_a_matching_project_prints_the_report_and_exits_zero(candy_project) -> None:  # type: ignore[no-untyped-def]
+    result = runner.invoke(app, ["scan", str(candy_project())])
+
+    assert result.exit_code == 0
+    assert result.stdout.startswith("# Revenant report")
+    assert "#### ALIVE add_candy" in result.stdout
+    assert result.stderr == ""
+
+
+def test_drift_exits_one(candy_project) -> None:  # type: ignore[no-untyped-def]
+    result = runner.invoke(app, ["scan", str(candy_project(code=CHANGED_CODE))])
+
+    assert result.exit_code == 1
+    assert "#### HAUNTED add_candy" in result.stdout
+
+
+def test_fail_on_limits_which_statuses_fail(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=CHANGED_CODE)
+
+    assert runner.invoke(app, ["scan", str(root), "--fail-on", "DEAD,GHOST"]).exit_code == 0
+    assert runner.invoke(app, ["scan", str(root), "--fail-on", "HAUNTED"]).exit_code == 1
+
+
+def test_fail_on_accepts_lower_case_and_spaces(candy_project) -> None:  # type: ignore[no-untyped-def]
+    assert runner.invoke(app, ["scan", str(candy_project(code=CHANGED_CODE)), "--fail-on", " haunted , dead "]).exit_code == 1
+
+
+@pytest.mark.parametrize("value", ["UNDEAD", "HAUNTED,SOMETHING", "", " , "])
+def test_unknown_or_empty_fail_on_values_are_usage_errors(candy_project, value: str) -> None:  # type: ignore[no-untyped-def]
+    result = runner.invoke(app, ["scan", str(candy_project()), "--fail-on", value])
+
+    assert result.exit_code == 2
+    assert "--fail-on" in result.output
+
+
+def test_json_is_not_available_yet(candy_project) -> None:  # type: ignore[no-untyped-def]
+    result = runner.invoke(app, ["scan", str(candy_project()), "--format", "json"])
+
+    assert result.exit_code == 2
+    assert "only md is available" in result.output
+
+
+def test_tool_errors_exit_two_with_no_findings_and_are_reported_on_stderr(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["scan", str(tmp_path)])
+
+    assert result.exit_code == 2
+    assert "## Errors" in result.stdout
+    assert "#### " not in result.stdout
+    assert "revenant: " in result.stderr
+    assert "No .kiro/specs/ folder" in result.stderr
+
+
+def test_a_missing_project_folder_is_a_tool_error(tmp_path: Path) -> None:
+    assert runner.invoke(app, ["scan", str(tmp_path / "missing")]).exit_code == 2
+
+
+def test_the_default_path_is_the_current_folder(candy_project, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=CHANGED_CODE)
+    monkeypatch.chdir(root)
+
+    result = runner.invoke(app, ["scan"])
+
+    assert result.exit_code == 1
+    assert "#### HAUNTED add_candy" in result.stdout
+
+
+def test_scan_never_changes_a_file(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=CHANGED_CODE)
+    before = digests(root)
+
+    runner.invoke(app, ["scan", str(root)])
+
+    assert digests(root) == before
+
+
+def test_fix_is_still_a_placeholder() -> None:
+    result = runner.invoke(app, ["fix"])
+
+    assert result.exit_code == 2
+    assert "not implemented" in result.stderr

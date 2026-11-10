@@ -772,7 +772,7 @@ Implements: REQ-14.1, REQ-14.2
 def render_json(report: Report) -> str: ...
 ```
 
-Engine.
+Engine model.
 
 Implements: REQ-13.1, REQ-12.2
 
@@ -780,11 +780,21 @@ Implements: REQ-13.1, REQ-12.2
 class ScanResult(BaseModel):
     report: Report
     fix_plans: tuple[FixPlan, ...] = ()
+```
 
+Scan.
 
+Implements: REQ-13.1, REQ-13.3, REQ-13.4, REQ-13.8, REQ-15.3
+
+```python
 def scan_project(project_root: Path) -> ScanResult: ...
+```
 
+Fix lookup.
 
+Implements: REQ-12.2, REQ-12.5
+
+```python
 def find_fix_plan(result: ScanResult, finding_id: str, direction: Direction) -> FixPlan | None: ...
 ```
 

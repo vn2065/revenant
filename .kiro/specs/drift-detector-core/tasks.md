@@ -79,7 +79,7 @@ Working rules for every task:
   - Tests in `tests/report/test_markdown_report.py`: summary counts; numeric order (`REQ-2` before `REQ-10`); status words exact.
   - _Requirements: 14.3, 14.5_
 
-- [ ] 1.12 Wire the engine and `revenant scan`
+- [x] 1.12 Wire the engine and `revenant scan`
   - `engine.py`: `scan_project`, which returns errors only whenever any error exists.
   - `cli.py`: `revenant scan [PATH] --format md --fail-on ...`, with exit codes 0, 1 and 2. `--format json` is accepted from task 3.6.
   - Tests in `tests/test_engine.py` and `tests/test_cli.py` with `CliRunner`: exit 0 with no drift; exit 1 with HAUNTED; exit 0 with `--fail-on DEAD` when only HAUNTED exists; exit 2 with an error and no findings; an unknown `--fail-on` status is a usage error.

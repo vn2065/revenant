@@ -1,0 +1,160 @@
+import ast
+import hashlib
+import socket
+from pathlib import Path
+
+import pytest
+
+from revenant.engine import find_fix_plan, scan_project
+from revenant.models import Direction, ErrorKind, FixPlan, FixProposal, Report, ScanResult, Status, Summary
+from revenant.runtime import REQUIREMENTS_ATTRIBUTE
+from revenant.engine import scan_project as scan_project_function
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+PACKAGES = ("spec_parser", "code_scanner", "drift")
+NETWORK_MODULES = {"socket", "http", "urllib", "requests", "httpx", "openai", "anthropic", "ssl"}
+
+
+def digests(root: Path) -> dict[str, str]:
+    return {
+        path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted(root.rglob("*"))
+        if path.is_file()
+    }
+
+
+def test_a_matching_project_has_only_alive_findings_and_no_errors(candy_project) -> None:  # type: ignore[no-untyped-def]
+    result = scan_project(candy_project())
+
+    assert result.report.errors == ()
+    assert [(finding.status, finding.id) for finding in result.report.findings] == [(Status.ALIVE, "candy-ledger/REQ-2.1/add_candy")]
+    assert result.report.summary.alive == 1 and result.report.summary.haunted == 0
+
+
+def test_a_changed_default_gives_one_haunted_finding_with_both_locations(candy_project) -> None:  # type: ignore[no-untyped-def]
+    changed = 'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\ndef add_candy(name: str, count: int = 10) -> None:\n    pass\n'
+    result = scan_project(candy_project(code=changed))
+
+    (finding,) = result.report.findings
+    assert finding.status is Status.HAUNTED
+    assert finding.severity.value == "low"
+    assert finding.spec_location is not None and finding.spec_location.file == ".kiro/specs/candy-ledger/design.md"
+    assert finding.code_location is not None and finding.code_location.file == "candy_ledger/routes.py"
+    assert result.report.summary.haunted == 1
+
+
+def test_a_project_without_specs_gives_errors_only(tmp_path: Path) -> None:
+    (tmp_path / "app.py").write_text("x = 1\n", encoding="utf-8")
+
+    result = scan_project(tmp_path)
+
+    assert [error.kind for error in result.report.errors] == [ErrorKind.DISCOVERY]
+    assert result.report.findings == ()
+    assert result.report.summary.alive == 0
+
+
+def test_a_broken_design_gives_errors_and_no_findings_even_for_correct_code(candy_project) -> None:  # type: ignore[no-untyped-def]
+    broken = candy_project(design="## Interfaces\n\nImplements: REQ-2.1\n\n```python\ndef add_candy(:\n```\n")
+
+    result = scan_project(broken)
+
+    assert [error.kind for error in result.report.errors] == [ErrorKind.DESIGN_SYNTAX]
+    assert result.report.findings == ()
+
+
+def test_a_broken_tagged_file_gives_errors_and_no_findings(candy_project) -> None:  # type: ignore[no-untyped-def]
+    result = scan_project(candy_project(code="# REQ-2.1 is mentioned\ndef broken(:\n"))
+
+    assert [error.kind for error in result.report.errors] == [ErrorKind.PYTHON_SYNTAX]
+    assert result.report.findings == ()
+
+
+def test_a_plain_reference_defined_by_two_specs_is_an_error(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project()
+    (root / ".kiro/specs/archive").mkdir(parents=True)
+    (root / ".kiro/specs/archive/requirements.md").write_text("### Requirement 2: Old\n\n#### Acceptance Criteria\n\n1. old rule\n", encoding="utf-8")
+
+    result = scan_project(root)
+
+    assert [error.kind for error in result.report.errors] == [ErrorKind.AMBIGUOUS_REFERENCE]
+    assert result.report.findings == ()
+
+
+def test_findings_are_sorted_by_spec_requirement_number_and_name(candy_project) -> None:  # type: ignore[no-untyped-def]
+    requirements = "### Requirement 2: Add\n\n#### Acceptance Criteria\n\n1. one\n\n### Requirement 10: Late\n\n#### Acceptance Criteria\n\n1. ten\n"
+    design = (
+        "## Interfaces\n\nImplements: REQ-10.1\n\n```python\ndef zeta() -> None: ...\n```\n\n"
+        "Implements: REQ-2.1\n\n```python\ndef beta() -> None: ...\ndef alpha() -> None: ...\n```\n"
+    )
+    code = (
+        'from revenant.runtime import implements\n\n\n@implements("REQ-10.1")\ndef zeta() -> None:\n    pass\n\n\n'
+        '@implements("REQ-2.1")\ndef beta() -> None:\n    pass\n\n\n@implements("REQ-2.1")\ndef alpha() -> None:\n    pass\n'
+    )
+    root = candy_project(code=code, design=design, requirements=requirements)
+
+    result = scan_project(root)
+
+    assert [finding.subject for finding in result.report.findings] == ["alpha", "beta", "zeta"]
+
+
+def test_scanning_twice_gives_equal_reports(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project()
+
+    assert scan_project(root).report == scan_project(root).report
+
+
+def test_scanning_never_writes_to_the_project(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code='from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\ndef add_candy(name: str, count: int = 10) -> None:\n    pass\n')
+    before = digests(root)
+
+    scan_project(root)
+
+    assert digests(root) == before
+
+
+def test_a_scan_succeeds_with_no_network(candy_project, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
+    def refuse(self, address) -> None:  # type: ignore[no-untyped-def]
+        raise OSError("network access is not allowed during a scan")
+
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+
+    assert scan_project(candy_project()).report.errors == ()
+
+
+@pytest.mark.parametrize("package", PACKAGES)
+def test_the_detection_path_imports_no_network_or_llm_module(package: str) -> None:
+    for module in sorted((REPOSITORY_ROOT / "src" / "revenant" / package).rglob("*.py")):
+        for node in ast.walk(ast.parse(module.read_text(encoding="utf-8"))):
+            names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
+            for name in names:
+                assert name.split(".")[0] not in NETWORK_MODULES, f"{module.name} imports {name}"
+
+
+def test_find_fix_plan_returns_none_when_the_scan_has_no_plans(candy_project) -> None:  # type: ignore[no-untyped-def]
+    result = scan_project(candy_project())
+
+    assert find_fix_plan(result, "candy-ledger/REQ-2.1/add_candy", Direction.CODE) is None
+
+
+def test_find_fix_plan_matches_both_the_finding_and_the_direction() -> None:
+    finding_id = "candy-ledger/REQ-2.1/add_candy"
+
+    def plan(direction: Direction, target: str) -> FixPlan:
+        proposal = FixProposal(finding_id=finding_id, direction=direction, target_file=target, diff="")
+        return FixPlan(proposal=proposal, patched_text="", base_sha256="0" * 64)
+
+    spec_plan, code_plan = plan(Direction.SPEC, ".kiro/specs/candy-ledger/design.md"), plan(Direction.CODE, "candy_ledger/routes.py")
+    result = ScanResult(report=Report(tool_version="0.1.0", summary=Summary()), fix_plans=(spec_plan, code_plan))
+
+    assert find_fix_plan(result, finding_id, Direction.SPEC) is spec_plan
+    assert find_fix_plan(result, finding_id, Direction.CODE) is code_plan
+    assert find_fix_plan(result, "candy-ledger/REQ-9/other", Direction.CODE) is None
+
+
+def test_scan_project_matches_its_design_declaration_and_carries_its_design_ids(design_interfaces) -> None:  # type: ignore[no-untyped-def]
+    declared, design_ids = design_interfaces["scan_project"]
+    implemented = next(node for node in ast.parse((REPOSITORY_ROOT / "src/revenant/engine.py").read_text(encoding="utf-8")).body if isinstance(node, ast.FunctionDef) and node.name == "scan_project")
+
+    assert ast.unparse(implemented.args) == ast.unparse(declared.args)
+    assert ast.unparse(implemented.returns) == ast.unparse(declared.returns)  # type: ignore[arg-type]
+    assert vars(scan_project_function)[REQUIREMENTS_ATTRIBUTE] == tuple(f"drift-detector-core/{requirement_id}" for requirement_id in design_ids)
