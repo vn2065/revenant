@@ -7,7 +7,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from revenant.code_scanner.declarations import extract_class, extract_signature
+from revenant.code_scanner.declarations import extract_class, extract_signature, parse_python
 from revenant.models import ClassShape, FunctionSignature, Parameter, ParameterKind
 from revenant.runtime import REQUIREMENTS_ATTRIBUTE
 
@@ -282,16 +282,54 @@ def test_bases_and_decorators_do_not_change_a_plain_class_shape() -> None:
     )
 
 
+# parse_python (4.3)
+
+
+def test_parse_python_returns_a_module() -> None:
+    module = parse_python("def f(): ...\nclass C: ...\n")
+
+    assert isinstance(module, ast.Module)
+    assert [type(node).__name__ for node in module.body] == ["FunctionDef", "ClassDef"]
+
+
+@pytest.mark.parametrize("source", ['pattern = "\\d+"\n', "assert (1, 'x')\n", "x = 1 is 1\n"])
+def test_parse_python_suppresses_warnings_about_the_scanned_code(source: str) -> None:
+    # pytest turns warnings into errors here, so this fails if any warning escapes.
+    assert isinstance(parse_python(source), ast.Module)
+
+
+def test_parse_python_does_not_change_the_callers_warning_filters() -> None:
+    import warnings
+
+    before = list(warnings.filters)
+
+    parse_python('pattern = "\\d+"\n')
+
+    assert warnings.filters == before
+
+
+@pytest.mark.parametrize("source, error", [("def f(:\n", SyntaxError), ("x = 1\x00\n", ValueError)])
+def test_parse_python_raises_for_invalid_source(source: str, error: type[Exception]) -> None:
+    with pytest.raises(error):
+        parse_python(source)
+
+
+def test_parse_python_never_runs_the_code() -> None:
+    module = parse_python("import os\nos.remove('anything')\nraise SystemExit(1)\n")
+
+    assert len(module.body) == 3
+
+
 # Design conformance and tags
 
 
-@pytest.mark.parametrize("name", ["extract_signature", "extract_class"])
+@pytest.mark.parametrize("name", ["extract_signature", "extract_class", "parse_python"])
 def test_function_matches_its_design_declaration_and_carries_its_design_ids(name: str, design_interfaces) -> None:  # type: ignore[no-untyped-def]
     declared, design_ids = design_interfaces[name]
     implemented = next(
         node for node in ast.parse(DECLARATIONS_FILE.read_text(encoding="utf-8")).body if isinstance(node, ast.FunctionDef) and node.name == name
     )
-    function = {"extract_signature": extract_signature, "extract_class": extract_class}[name]
+    function = {"extract_signature": extract_signature, "extract_class": extract_class, "parse_python": parse_python}[name]
 
     assert ast.unparse(implemented.args) == ast.unparse(declared.args)
     assert ast.unparse(implemented.returns) == ast.unparse(declared.returns)  # type: ignore[arg-type]

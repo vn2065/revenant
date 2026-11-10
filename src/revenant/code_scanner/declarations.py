@@ -8,10 +8,27 @@ Model fields are not read yet: `extract_class` returns `data_model=None` until t
 """
 
 import ast
+import warnings
 
 from revenant.code_scanner.annotations import canonical_annotation, canonical_default
 from revenant.models import ClassShape, FunctionSignature, Parameter, ParameterKind
 from revenant.runtime import implements
+
+
+@implements("drift-detector-core/REQ-4.3")
+def parse_python(source: str) -> ast.Module:
+    """Parse Python source with `ast`, never running it.
+
+    Warnings the compiler raises about the scanned code, such as an invalid escape
+    sequence in a string, are suppressed: they concern the user's code, not the scan.
+
+    Raises:
+        SyntaxError: if the source is not valid Python.
+        ValueError: if the source contains a null character.
+    """
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return ast.parse(source)
 
 
 @implements("drift-detector-core/REQ-4.4")

@@ -54,7 +54,7 @@ Working rules for every task:
   - Tests in `tests/code_scanner/test_declarations.py`: each parameter kind; defaults on positional-only and keyword-only parameters; `async def`; methods keep `self`.
   - _Requirements: 4.4_
 
-- [ ] 1.8 Parse design.md interfaces and load specs
+- [x] 1.8 Parse design.md interfaces and load specs
   - `spec_parser/design_parser.py`: find `## Interfaces`, read `Implements:` lines and `python` blocks, map block lines to `design.md` lines, and build declarations with `declarations.py`.
   - `spec_parser/spec_loader.py`: build a `Spec` for every spec folder and collect errors.
   - Tests in `tests/spec_parser/test_design_parser.py` and `tests/spec_parser/test_spec_loader.py`: several IDs on one line; each error case in 2.6 and 2.7 with the right line; non-`python` fences ignored; no `design.md` means no declarations; this repository's own `design.md` parses with no errors.

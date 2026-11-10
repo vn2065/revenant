@@ -82,6 +82,14 @@ def read_spec_file(project_root: Path, relative_path: str) -> SourceFile | ScanE
     return _decode(relative_path, data)
 
 
+@implements("drift-detector-core/REQ-2.8")
+def read_optional_spec_file(project_root: Path, relative_path: str) -> SourceFile | ScanError | None:
+    """Read a spec file that may be absent, such as design.md. Returns None if it does not exist."""
+    if not (project_root / relative_path).exists():
+        return None
+    return read_spec_file(project_root, relative_path)
+
+
 def _is_skipped_directory(path: Path) -> bool:
     name = path.name
     return name.startswith(".") or name in EXCLUDED_DIRECTORY_NAMES or (path / SPECS_FOLDER).is_dir()

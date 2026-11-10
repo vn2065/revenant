@@ -33,6 +33,7 @@ This follows `structure.md`, which lists the three top-level modules this design
 | `runtime.py` | `implements` decorator; standard library only | 3.1 to 3.4 |
 | `models.py` | All shared Pydantic models: shapes, spec model, findings, report | 10, 14.2 |
 | `project.py` | Find specs and Python files; skip files without `REQ-`; read files and record encoding and line endings | 1.1, 1.6, 4.1, 4.2, 4.7, 15.1 |
+| `spec_parser/markdown_lines.py` | Classify Markdown lines as text, fenced code or comment, for both spec parsers | 1.2, 2.1 |
 | `spec_parser/requirements_parser.py` | `requirements.md` to `Requirement` models | 1.2 to 1.5 |
 | `spec_parser/design_parser.py` | `## Interfaces` blocks to `InterfaceDeclaration` models | 2.1 to 2.8 |
 | `spec_parser/spec_loader.py` | Build `Spec` models for every spec in the project | 1.1, 1.6 |
@@ -91,14 +92,22 @@ A line-based state machine. It never guesses: a line that looks like structure b
 - IDs are `REQ-N` and `REQ-N.M` from the written numbers, so `### Requirement 007` is requirement 7. A repeated number is an error naming both lines; the first occurrence is kept.
 - Requirements and criteria are returned in file order. Lines may end in a stray `\r`, which is ignored.
 
+### Markdown line classes (`spec_parser/markdown_lines.py`)
+
+Both spec parsers classify lines with one shared function, so fenced code blocks and HTML comments are recognised identically in `requirements.md` and `design.md`. Each line is text, a fence opening (with the first word of its info string and its indent), code, a fence closing, or part of a comment. An unclosed fence or comment is an error at its opening line, of kind `spec_syntax` or `design_syntax` depending on the file.
+
 ### Design parsing (`spec_parser/design_parser.py`)
 
-- The section starts at a line that is exactly `## Interfaces` and ends at the next line starting with `## `.
-- Inside it, a line matching `^Implements:\s*(.+)$` sets the pending IDs, split on commas. Each must match `REQ-\d+(?:\.\d+)*` and be defined by the same spec's `requirements.md`.
-- The next non-blank line must open a ```` ```python ```` fence; anything else is a `design_syntax` error at the `Implements:` line. A `python` fence with no pending IDs is also an error.
-- The block body is parsed with `ast.parse`. Line `k` of the block is line `fence_line + k` of `design.md`, which maps both syntax errors and declaration locations.
-- Every top-level `def`, `async def` and `class` becomes an `InterfaceDeclaration`. Every method of a declared class also becomes one, with qualified name `Class.method`. A qualified name declared twice for the same requirement ID is an error.
-- Non-`python` fences (for example `mermaid`) are ignored everywhere.
+- The section starts at a text line that is exactly `## Interfaces` and ends at the next level-1 or level-2 heading. Headings inside code blocks or comments do not count, and a `###` heading does not end the section.
+- Inside it, a text line starting with `Implements:` at column 0 sets the pending IDs, split on commas, with repeats dropped. Each must match `REQ-\d+(?:\.\d+)*` and be defined by the same spec's `requirements.md`; an `Implements:` line with no IDs is an error. An `Implements:` line outside the section is an error, since it would otherwise be silently ignored.
+- The next line that is neither blank nor part of an HTML comment must open a fence whose info string starts with the word `python` (backticks or tildes); anything else is a `design_syntax` error at the `Implements:` line. A `python` fence in the section with no pending IDs is also an error. `python` fences outside the section are ignored, as are non-`python` fences (for example `mermaid`) everywhere.
+- The block body is the lines between the fences, with the opening fence's indent removed as in Markdown. It is parsed with `parse_python`. Line `k` of the block is line `fence_line + k` of `design.md`, which maps both syntax errors and declaration locations. `block_first_line` and `block_last_line` are the body's first and last lines in `design.md`.
+- Every top-level `def`, `async def` and `class` becomes an `InterfaceDeclaration`, located at its `def` or `class` line. Every method of a declared class also becomes one, with qualified name `Class.method`. Other statements, such as imports, are ignored.
+- A qualified name declared twice in one spec's `design.md` is an error naming both lines, even with different IDs: one declaration with `Implements: REQ-1, REQ-2` says the same thing without making pairing ambiguous.
+
+### Spec loading (`spec_parser/spec_loader.py`)
+
+`load_specs` reads each spec from `discover_specs` in order. It parses `requirements.md`, then, if `design.md` exists (`read_optional_spec_file`), parses it against the IDs that `requirement_ids` derives from the requirements. If `requirements.md` cannot be read, `design.md` is not parsed, since every `Implements:` ID would otherwise be reported as undefined. Errors are returned spec by spec, in file order within each spec.
 
 ### Declaration extraction (`code_scanner/declarations.py`)
 
@@ -517,6 +526,14 @@ Implements: REQ-1.1, REQ-1.6
 def discover_specs(project_root: Path) -> list[str] | ScanError: ...
 ```
 
+Optional spec files.
+
+Implements: REQ-2.8
+
+```python
+def read_optional_spec_file(project_root: Path, relative_path: str) -> SourceFile | ScanError | None: ...
+```
+
 Spec loading.
 
 Implements: REQ-1.1, REQ-1.6, REQ-2.8
@@ -531,6 +548,9 @@ Implements: REQ-1.2, REQ-1.3, REQ-1.4, REQ-1.5
 
 ```python
 def parse_requirements(text: str, file: str) -> tuple[list[Requirement], list[ScanError]]: ...
+
+
+def requirement_ids(requirements: Iterable[Requirement]) -> frozenset[str]: ...
 ```
 
 Design parsing.
@@ -558,6 +578,14 @@ def canonical_annotation(node: ast.expr) -> str: ...
 
 
 def canonical_default(node: ast.expr) -> str: ...
+```
+
+Parsing Python without running it.
+
+Implements: REQ-4.3
+
+```python
+def parse_python(source: str) -> ast.Module: ...
 ```
 
 Declaration extraction.

@@ -13,6 +13,7 @@ from revenant.project import (
     EXCLUDED_DIRECTORY_NAMES,
     discover_python_files,
     discover_specs,
+    read_optional_spec_file,
     read_source_file,
     read_spec_file,
 )
@@ -20,7 +21,7 @@ from revenant.runtime import REQUIREMENTS_ATTRIBUTE
 
 SOURCE_ROOT = Path(__file__).resolve().parents[1] / "src" / "revenant"
 PROJECT_FILE = SOURCE_ROOT / "project.py"
-PROJECT_FUNCTIONS = ["discover_specs", "discover_python_files", "read_source_file", "read_spec_file"]
+PROJECT_FUNCTIONS = ["discover_specs", "discover_python_files", "read_source_file", "read_spec_file", "read_optional_spec_file"]
 
 
 def write(root: Path, relative_path: str, content: bytes | str = b"") -> Path:
@@ -403,6 +404,32 @@ def test_a_non_utf8_spec_file_is_an_encoding_error(tmp_path: Path) -> None:
     assert isinstance(error, ScanError)
     assert error.kind is ErrorKind.ENCODING
     assert error.location == Location(file=".kiro/specs/s/requirements.md", line=3)
+
+
+# read_optional_spec_file (2.8)
+
+
+def test_a_missing_optional_spec_file_is_none(tmp_path: Path) -> None:
+    assert read_optional_spec_file(tmp_path, ".kiro/specs/s/design.md") is None
+
+
+def test_an_existing_optional_spec_file_is_read_like_any_spec_file(tmp_path: Path) -> None:
+    write(tmp_path, ".kiro/specs/s/design.md", b"\xef\xbb\xbf# Design\r\n")
+
+    assert read_optional_spec_file(tmp_path, ".kiro/specs/s/design.md") == read_spec_file(tmp_path, ".kiro/specs/s/design.md")
+
+
+@pytest.mark.parametrize("problem", ["folder", "not-utf-8"])
+def test_an_optional_spec_file_that_exists_but_cannot_be_read_is_an_error(tmp_path: Path, problem: str) -> None:
+    if problem == "folder":
+        (tmp_path / "design.md").mkdir()
+    else:
+        write(tmp_path, "design.md", b"\xff")
+
+    error = read_optional_spec_file(tmp_path, "design.md")
+
+    assert isinstance(error, ScanError)
+    assert error.kind is (ErrorKind.DISCOVERY if problem == "folder" else ErrorKind.ENCODING)
 
 
 # Unreadable files

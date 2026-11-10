@@ -10,7 +10,7 @@ from revenant.models import Criterion, ErrorKind, Location, Requirement, ScanErr
 from revenant.project import read_spec_file
 from revenant.runtime import REQUIREMENTS_ATTRIBUTE
 from revenant.spec_parser import requirements_parser
-from revenant.spec_parser.requirements_parser import parse_requirements
+from revenant.spec_parser.requirements_parser import parse_requirements, requirement_ids
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 PARSER_FILE = REPOSITORY_ROOT / "src" / "revenant" / "spec_parser" / "requirements_parser.py"
@@ -545,19 +545,43 @@ def test_core_requirement_5_criterion_6_is_read_in_full() -> None:
     assert source.text.split("\n")[requirement.criteria[5].location.line - 1].startswith("6. THE Drift Detector")
 
 
-# Design conformance and tag
+# requirement_ids
 
 
-def test_parse_requirements_matches_its_design_declaration_and_carries_its_design_ids(design_interfaces) -> None:  # type: ignore[no-untyped-def]
-    declared, design_ids = design_interfaces["parse_requirements"]
-    implemented = next(
-        node for node in ast.parse(PARSER_FILE.read_text(encoding="utf-8")).body if isinstance(node, ast.FunctionDef) and node.name == "parse_requirements"
-    )
+def test_requirement_ids_lists_every_requirement_and_criterion_id() -> None:
+    requirements, _ = parse(document("### Requirement 1", "#### Acceptance Criteria", "1. a", "3. c", "### Requirement 12", "### Requirement 2", "#### Acceptance Criteria", "10. j"))
+
+    assert requirement_ids(requirements) == frozenset({"REQ-1", "REQ-1.1", "REQ-1.3", "REQ-12", "REQ-2", "REQ-2.10"})
+
+
+def test_requirement_ids_of_nothing_is_empty() -> None:
+    assert requirement_ids([]) == frozenset()
+
+
+def test_requirement_ids_of_this_repositorys_core_spec() -> None:
+    source = read_spec_file(REPOSITORY_ROOT, ".kiro/specs/drift-detector-core/requirements.md")
+    assert not isinstance(source, ScanError)
+
+    ids = requirement_ids(parse_requirements(source.text, source.path)[0])
+
+    assert len(ids) == 17 + 103
+    assert {"REQ-1", "REQ-5.7", "REQ-17.7"} <= ids
+    assert "REQ-18" not in ids
+
+
+# Design conformance and tags
+
+
+@pytest.mark.parametrize("name", ["parse_requirements", "requirement_ids"])
+def test_function_matches_its_design_declaration_and_carries_its_design_ids(name: str, design_interfaces) -> None:  # type: ignore[no-untyped-def]
+    declared, design_ids = design_interfaces[name]
+    implemented = next(node for node in ast.parse(PARSER_FILE.read_text(encoding="utf-8")).body if isinstance(node, ast.FunctionDef) and node.name == name)
     expected_tag = tuple(f"drift-detector-core/{requirement_id}" for requirement_id in design_ids)
+    function = {"parse_requirements": parse_requirements, "requirement_ids": requirement_ids}[name]
 
     assert ast.unparse(implemented.args) == ast.unparse(declared.args)
     assert ast.unparse(implemented.returns) == ast.unparse(declared.returns)  # type: ignore[arg-type]
-    assert vars(parse_requirements)[REQUIREMENTS_ATTRIBUTE] == expected_tag
+    assert vars(function)[REQUIREMENTS_ATTRIBUTE] == expected_tag
     assert all(isinstance(argument, ast.Constant) for decorator in implemented.decorator_list for argument in decorator.args)  # type: ignore[attr-defined]
 
 

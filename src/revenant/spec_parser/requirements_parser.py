@@ -11,8 +11,11 @@ ignoring it would surface later as a misleading GHOST or UNTRACED result.
 import re
 from dataclasses import dataclass, field
 
+from collections.abc import Iterable
+
 from revenant.models import Criterion, ErrorKind, Location, Requirement, ScanError
 from revenant.runtime import implements
+from revenant.spec_parser.markdown_lines import LineKind, classify_lines
 
 _HEADING = re.compile(r"(#{1,6})(?:[ \t]|$)")
 _REQUIREMENT_HEADING = re.compile(r"### Requirement (\d+)(?::[ \t]*(.*?))?[ \t]*", re.ASCII)
@@ -29,9 +32,6 @@ _CRITERION = re.compile(r"(\d+)\.(?:[ \t]+(.*))?", re.ASCII)
 # Unicode digits on purpose: `٣. x` is not a criterion, so it is reported, not absorbed.
 _OTHER_LIST_ITEM = re.compile(r"(?:[-*+]|\d+[.)])(?:[ \t]|$)|\d+\.\S")
 _USER_STORY = re.compile(r"\*\*User Story(?::\*\*|\*\*:)[ \t]*(.*)")
-_FENCE_OPEN = re.compile(r" {0,3}(`{3,}|~{3,})")
-_COMMENT_OPEN = "<!--"
-_COMMENT_CLOSE = "-->"
 
 _HEADING_FORM = "`### Requirement N` or `### Requirement N: Title`"
 
@@ -68,6 +68,21 @@ def parse_requirements(text: str, file: str) -> tuple[list[Requirement], list[Sc
     return _Parser(file).parse(text)
 
 
+@implements(
+    "drift-detector-core/REQ-1.2",
+    "drift-detector-core/REQ-1.3",
+    "drift-detector-core/REQ-1.4",
+    "drift-detector-core/REQ-1.5",
+)
+def requirement_ids(requirements: Iterable[Requirement]) -> frozenset[str]:
+    """Return every ID the requirements define: `REQ-N` and each `REQ-N.M`."""
+    return frozenset(
+        identifier
+        for requirement in requirements
+        for identifier in (f"REQ-{requirement.number}", *(f"REQ-{requirement.number}.{criterion.number}" for criterion in requirement.criteria))
+    )
+
+
 class _Parser:
     def __init__(self, file: str) -> None:
         self.file = file
@@ -81,39 +96,16 @@ class _Parser:
         self.after_blank = False
 
     def parse(self, text: str) -> tuple[list[Requirement], list[ScanError]]:
-        fence: str | None = None
-        fence_line = 0
-        comment_line = 0
-        in_comment = False
-        for number, raw_line in enumerate(text.split("\n"), start=1):
-            line = raw_line.removesuffix("\r")
-            if fence is not None:
-                if _closes_fence(line, fence):
-                    fence = None
-                continue
-            if in_comment:
-                in_comment = _COMMENT_CLOSE not in line
-                continue
-            opening = _FENCE_OPEN.match(line)
-            if opening:
-                fence, fence_line = opening.group(1), number
+        lines, block_errors = classify_lines(text, self.file, ErrorKind.SPEC_SYNTAX)
+        for line in lines:
+            if line.kind is LineKind.TEXT:
+                self._line(line.text, line.number)
+            else:
                 self._block_boundary()
-                continue
-            stripped = line.lstrip()
-            if stripped.startswith(_COMMENT_OPEN):
-                in_comment = _COMMENT_CLOSE not in stripped[len(_COMMENT_OPEN) :]
-                comment_line = number
-                self._block_boundary()
-                continue
-            self._line(line, number)
         self._finish_requirement()
-        if fence is not None:
-            self._error(fence_line, f"The code block opened on line {fence_line} is never closed.")
-        if in_comment:
-            self._error(comment_line, f"The HTML comment opened on line {comment_line} is never closed.")
-        # Errors are already in line order: an unclosed block is reported at its opening
-        # line, and nothing after that line is read.
-        return self.requirements, self.errors
+        # Errors are in line order: an unclosed block is reported at its opening line, and
+        # every line after that belongs to the block, so no parser error can follow it.
+        return self.requirements, [*self.errors, *block_errors]
 
     def _block_boundary(self) -> None:
         """A code block or comment ends any user story or criterion text before it, as in Markdown."""
@@ -236,11 +228,6 @@ class _Parser:
 
     def _error(self, line: int, message: str) -> None:
         self.errors.append(ScanError(kind=ErrorKind.SPEC_SYNTAX, message=message, location=Location(file=self.file, line=line)))
-
-
-def _closes_fence(line: str, fence: str) -> bool:
-    closing = re.fullmatch(r" {0,3}(`+|~+)[ \t]*", line)
-    return closing is not None and closing.group(1)[0] == fence[0] and len(closing.group(1)) >= len(fence)
 
 
 def _join(parts: list[str]) -> str:
