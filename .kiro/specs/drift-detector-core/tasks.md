@@ -86,7 +86,7 @@ Working rules for every task:
   - No-network test in `tests/test_engine.py`: a scan still succeeds when `socket.socket.connect` is patched to raise, and an `ast` check finds no import of `socket`, `http`, `urllib`, `requests`, `httpx`, `openai` or `anthropic` in `spec_parser/`, `code_scanner/` or `drift/`.
   - _Requirements: 12.1, 13.1, 13.2, 13.3, 13.4, 13.5, 13.6, 13.8, 15.5_
 
-- [ ] 1.13 Build candy_ledger on the main branch
+- [x] 1.13 Build candy_ledger on the main branch
   - `examples/candy_ledger/`: a FastAPI app for a trick-or-treat candy inventory with 5 endpoints and 2 Pydantic models, tagged with `@implements`, and its spec in `.kiro/specs/candy-ledger/` (`requirements.md`, and `design.md` with `## Interfaces`). Comment tags are added in task 3.7.
   - Tests in `tests/examples/test_candy_ledger.py`: a scan gives only ALIVE findings and exits 0; changing one default in a temporary copy gives exactly one HAUNTED finding and exit 1; `app.openapi()` lists all endpoints.
   - _Requirements: 3.2, 17.1, 17.3_
