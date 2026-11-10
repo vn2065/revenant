@@ -478,7 +478,9 @@ def test_no_other_detection_path_module_touches_the_file_system() -> None:
             for node in ast.walk(ast.parse(module.read_text(encoding="utf-8"))):
                 if isinstance(node, ast.Call):
                     name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", None)
-                    if name in file_system_calls:
+                    # `ast.walk` traverses a parse tree in memory; it is not file system access.
+                    is_parse_tree_walk = isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) and node.func.value.id == "ast"
+                    if name in file_system_calls and not is_parse_tree_walk:
                         offenders.append(f"{module.relative_to(SOURCE_ROOT).as_posix()}:{node.lineno} {name}")
 
     assert offenders == []

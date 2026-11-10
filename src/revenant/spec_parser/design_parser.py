@@ -150,9 +150,6 @@ class _DesignParser:
             line = min(block.fence_line + (error.lineno or 1), max(first_line, last_line))
             self._error(line, f"Invalid Python in this interface block: {error.msg}.")
             return
-        except ValueError as error:
-            self._error(first_line, f"Invalid Python in this interface block: {error}.")
-            return
         if not block.ids:
             return
         for node in module.body:

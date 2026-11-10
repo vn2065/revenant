@@ -60,7 +60,7 @@ Working rules for every task:
   - Tests in `tests/spec_parser/test_design_parser.py` and `tests/spec_parser/test_spec_loader.py`: several IDs on one line; each error case in 2.6 and 2.7 with the right line; non-`python` fences ignored; no `design.md` means no declarations; this repository's own `design.md` parses with no errors.
   - _Requirements: 1.1, 2.1, 2.2, 2.3, 2.4, 2.6, 2.7, 2.8_
 
-- [ ] 1.9 Read `@implements` tags and scan source files
+- [x] 1.9 Read `@implements` tags and scan source files
   - `code_scanner/tags.py`, decorator part only: import tracking for direct, aliased and module use; string-literal arguments; the qualified pattern.
   - `code_scanner/source_scanner.py`: build `CodeElement`s for tagged functions, methods and classes, plus the methods of tagged classes; report `python_syntax` errors for files that reached it.
   - Tests in `tests/code_scanner/test_tags.py` and `tests/code_scanner/test_source_scanner.py`: each import form; a non-literal argument and a malformed ID give `tag` errors; untagged code gives no elements; a file with a syntax error and `REQ-` in a comment gives a `python_syntax` error.

@@ -308,10 +308,18 @@ def test_parse_python_does_not_change_the_callers_warning_filters() -> None:
     assert warnings.filters == before
 
 
-@pytest.mark.parametrize("source, error", [("def f(:\n", SyntaxError), ("x = 1\x00\n", ValueError)])
-def test_parse_python_raises_for_invalid_source(source: str, error: type[Exception]) -> None:
-    with pytest.raises(error):
+@pytest.mark.parametrize("source", ["def f(:\n", "x = 1\x00\n", "y = 'a\x00'\n"], ids=["syntax-error", "null-character", "null-in-string"])
+def test_parse_python_raises_syntax_error_for_invalid_source(source: str) -> None:
+    with pytest.raises(SyntaxError):
         parse_python(source)
+
+
+@pytest.mark.parametrize("source, line", [("x = 1\x00\n", 1), ("x = 1\ny = 2\x00\n", 2), ("a\nb\nc\x00\nd\x00\n", 3)])
+def test_a_null_character_is_reported_at_the_line_of_the_first_one(source: str, line: int) -> None:
+    with pytest.raises(SyntaxError, match="null characters") as raised:
+        parse_python(source)
+
+    assert raised.value.lineno == line
 
 
 def test_parse_python_never_runs_the_code() -> None:

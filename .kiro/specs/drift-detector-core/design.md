@@ -141,18 +141,24 @@ Nothing else is treated as equal. In particular, member order matters (`None | i
 
 ### Tag reading (`code_scanner/tags.py`)
 
-Decorators. The scanner tracks imports in the file:
+Decorators (task 1.9). The scanner tracks imports in the file, wherever they appear, including inside functions and `try` blocks:
 
-- `from revenant.runtime import implements [as name]` adds a decorator name.
-- `import revenant.runtime [as name]` and `from revenant import runtime [as name]` add a module alias, so `alias.implements(...)` matches.
+- `from revenant.runtime import implements [as name]` adds a decorator name. `from revenant.runtime import *` adds `implements`.
+- `import revenant.runtime [as name]` and `from revenant import runtime [as name]` add a module alias, so `alias.implements(...)` matches. Without an alias the module is `revenant.runtime`, so `revenant.runtime.implements(...)` matches.
 
-A decorator matches when it is a call to one of those names. Each argument must be a string literal matching the qualified-ID pattern from `tech.md`; anything else is a `tag` error (3.12).
+Relative imports, another package's `implements`, a local function of the same name, and `import revenant` followed by `revenant.runtime.implements` are not tags, because the file does not bind the runtime module in those cases.
 
-Comments. `tokenize` yields `COMMENT` tokens. A comment counts only if it is alone on its line and matches `^#\s*spec:\s*(.*)$` with `REQ-` in the remainder (3.6). For each `def` or `class`, the scanner walks upward from the line above the `def` or `class` keyword, skipping lines covered by the node's decorators. The first other line must be that comment; a blank line, another comment or code ends the search with no tag (3.7). The comment's items are split on commas and validated like decorator arguments.
+A decorator is a tag when it is a call to one of those names. Each argument must be a string literal matching the qualified-ID pattern from `tech.md`, the same pattern `implements` checks at run time, so the scanner and the runtime accept the same IDs. Anything else is a `tag` error at the argument's line (3.12). A bare `@implements`, a call with no IDs and a keyword argument are `tag` errors too. Repeated references are dropped, keeping the first occurrence, and the rest keep source order. The module's `ImplementsImports` and `DecoratorTags` results are internal to `tags.py`, not shared models.
+
+Comments (task 3.5). `tokenize` yields `COMMENT` tokens. A comment counts only if it is alone on its line and matches `^#\s*spec:\s*(.*)$` with `REQ-` in the remainder (3.6). For each `def` or `class`, the scanner walks upward from the line above the `def` or `class` keyword, skipping lines covered by the node's decorators. The first other line must be that comment; a blank line, another comment or code ends the search with no tag (3.7). The comment's items are split on commas and validated like decorator arguments.
 
 ### Source scanning (`code_scanner/source_scanner.py`)
 
-Receives only files that passed the `REQ-` pre-filter in `project.py`. Produces a `CodeElement` for every tagged top-level function, tagged method and tagged class, and for every method of a tagged class. Untagged code is skipped after the tag pass, which keeps scans cheap. A syntax error becomes a `python_syntax` error at the reported line (4.6). Because of the pre-filter, a broken file that contains no tag, such as a template or a Python 2 script, never stops a scan.
+Receives only files that passed the `REQ-` pre-filter in `project.py`. Scope: elements come from the module body only. That means top-level functions and classes, and the functions defined directly in a top-level class body (methods). Definitions nested in functions or classes, and definitions inside module-level `if`, `try` or `with` blocks, are not elements. This matches `design_parser`, which also reads only the module body.
+
+Elements: a tagged top-level function or class gets one `CodeElement`, located at its `def` or `class` line. A class element's shape includes all its methods. Every method of a tagged class gets an element named `Class.method`, and so does a tagged method of an untagged class. A method's element carries only its own tags: the class's tags belong to the class element, so a method is never linked to a requirement through its class. Elements appear in source order. Untagged code produces no elements.
+
+Errors: tag errors are reported for every `implements` decorator in the file, including those on definitions outside the scope, so that a malformed tag is never silently ignored. A tagged definition with invalid arguments still yields its element, with the valid references; the engine reports the errors and no findings. A syntax error becomes a `python_syntax` error at the reported line (4.6). Because of the pre-filter, a broken file that contains no tag, such as a template or a Python 2 script, never stops a scan.
 
 ### Rendering (`code_scanner/rendering.py`)
 
@@ -567,6 +573,20 @@ Implements: REQ-4.3, REQ-4.4, REQ-4.6
 
 ```python
 def scan_source(source: SourceFile) -> tuple[list[CodeElement], list[ScanError]]: ...
+```
+
+Decorator tags.
+
+Implements: REQ-3.5
+
+```python
+def read_implements_imports(module: ast.Module) -> ImplementsImports: ...
+```
+
+Implements: REQ-3.5, REQ-3.12
+
+```python
+def read_implements_tags(decorators: list[ast.expr], imports: ImplementsImports, file: str) -> DecoratorTags: ...
 ```
 
 Canonical annotations and defaults.

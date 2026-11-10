@@ -1,0 +1,361 @@
+import ast
+from pathlib import Path
+
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from revenant.code_scanner.declarations import extract_class, extract_signature
+from revenant.code_scanner.source_scanner import scan_source
+from revenant.models import ClassShape, ErrorKind, FunctionSignature, Parameter, ParameterKind, SourceFile
+from revenant.project import discover_python_files, read_source_file
+from revenant.runtime import REQUIREMENTS_ATTRIBUTE
+
+FILE = "candy_ledger/routes.py"
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+SCANNER_FILE = REPOSITORY_ROOT / "src" / "revenant" / "code_scanner" / "source_scanner.py"
+HEADER = "from revenant.runtime import implements"
+
+
+def source(*lines: str, path: str = FILE):  # type: ignore[no-untyped-def]
+    return scan_source(SourceFile(path=path, text="\n".join(lines) + "\n"))
+
+
+def refs(element) -> list[tuple[str | None, str, int]]:  # type: ignore[no-untyped-def]
+    return [(reference.spec, reference.requirement_id, reference.location.line) for reference in element.references]
+
+
+def names(elements) -> list[str]:  # type: ignore[no-untyped-def]
+    return [element.qualified_name for element in elements]
+
+
+# Functions and classes (4.4)
+
+
+def test_a_tagged_function_becomes_one_element_located_at_its_def_line() -> None:
+    elements, errors = source(HEADER, '@implements("candy-ledger/REQ-2.1")', "def add_candy(name: str, count: int = 1) -> int: ...")
+
+    assert errors == []
+    assert names(elements) == ["add_candy"]
+    element = elements[0]
+    assert element.location.line == 3
+    assert element.location.file == FILE
+    assert refs(element) == [("candy-ledger", "REQ-2.1", 2)]
+    assert element.shape == FunctionSignature(
+        name="add_candy",
+        parameters=(
+            Parameter(name="name", kind=ParameterKind.POSITIONAL_OR_KEYWORD, annotation="str"),
+            Parameter(name="count", kind=ParameterKind.POSITIONAL_OR_KEYWORD, annotation="int", default="1"),
+        ),
+        return_annotation="int",
+    )
+
+
+def test_an_async_function_keeps_its_async_shape() -> None:
+    elements, _ = source(HEADER, '@implements("REQ-1")', "async def fetch(limit: int) -> None: ...")
+
+    assert isinstance(elements[0].shape, FunctionSignature)
+    assert elements[0].shape.is_async is True
+
+
+def test_a_tagged_class_has_a_class_element_with_all_its_methods() -> None:
+    elements, errors = source(HEADER, '@implements("REQ-1.2", "REQ-3")', "class Ledger:", "    def add(self, item: str) -> None: ...", "    async def total(self) -> int: ...")
+
+    assert errors == []
+    assert names(elements) == ["Ledger", "Ledger.add", "Ledger.total"]
+    class_element = elements[0]
+    assert isinstance(class_element.shape, ClassShape)
+    assert [method.name for method in class_element.shape.methods] == ["add", "total"]
+    assert class_element.location.line == 3
+    assert refs(class_element) == [(None, "REQ-1.2", 2), (None, "REQ-3", 2)]
+    assert class_element.shape == extract_class(ast.parse("class Ledger:\n    def add(self, item: str) -> None: ...\n    async def total(self) -> int: ...\n").body[0])  # type: ignore[arg-type]
+
+
+def test_methods_of_a_tagged_class_get_elements_and_carry_only_their_own_tags() -> None:
+    elements, errors = source(
+        HEADER,
+        '@implements("REQ-1")',  # 2
+        "class Ledger:",  # 3
+        '    @implements("REQ-2")',  # 4
+        "    def tagged(self): ...",  # 5
+        "    def untagged(self): ...",  # 6
+    )
+
+    assert errors == []
+    assert names(elements) == ["Ledger", "Ledger.tagged", "Ledger.untagged"]
+    by_name = {element.qualified_name: element for element in elements}
+    assert refs(by_name["Ledger"]) == [(None, "REQ-1", 2)]
+    assert refs(by_name["Ledger.tagged"]) == [(None, "REQ-2", 4)]
+    assert by_name["Ledger.tagged"].location.line == 5
+    assert refs(by_name["Ledger.untagged"]) == []
+    assert by_name["Ledger.untagged"].location.line == 6
+
+
+def test_a_tagged_method_of_an_untagged_class_is_an_element_but_the_class_is_not() -> None:
+    elements, errors = source(HEADER, "class Plain:", '    @implements("REQ-4")', "    async def fetch(self) -> bytes: ...", "    def other(self): ...")
+
+    assert errors == []
+    assert names(elements) == ["Plain.fetch"]
+    assert refs(elements[0]) == [(None, "REQ-4", 3)]
+    assert elements[0].location.line == 4
+    assert isinstance(elements[0].shape, FunctionSignature) and elements[0].shape.is_async
+
+
+def test_stacked_decorators_on_a_definition_are_all_read() -> None:
+    elements, _ = source(HEADER, "@staticmethod", '@implements("REQ-1")', "def f(): ...")
+
+    assert refs(elements[0]) == [(None, "REQ-1", 3)]
+    assert elements[0].location.line == 4
+
+
+def test_elements_appear_in_source_order() -> None:
+    elements, _ = source(HEADER, '@implements("REQ-3")', "def third(): ...", '@implements("REQ-1")', "class First: ...", '@implements("REQ-2")', "def second(): ...")
+
+    assert names(elements) == ["third", "First", "second"]
+
+
+# What is not an element
+
+
+def test_untagged_code_produces_no_elements() -> None:
+    elements, errors = source(
+        HEADER,
+        "LIMIT = 10",
+        "def plain(x: int) -> int:",
+        "    return x",
+        "class Plain:",
+        "    def method(self) -> None: ...",
+        "print('module-level code is never run')",
+    )
+
+    assert (elements, errors) == ([], [])
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["def outer():", '    @implements("REQ-9")', "    def inner(): ..."],
+        ["class Outer:", '    @implements("REQ-9")', "    class Nested:", "        def method(self): ..."],
+        ["if True:", '    @implements("REQ-9")', "    def conditional(): ..."],
+        ["try:", '    @implements("REQ-9")', "    def guarded(): ...", "except ImportError:", "    pass"],
+        ["with open(__file__) as handle:", '    @implements("REQ-9")', "    def in_with(): ..."],
+    ],
+    ids=["function-nested-in-function", "class-nested-in-class", "if-block", "try-block", "with-block"],
+)
+def test_definitions_outside_the_module_body_are_not_elements_but_their_valid_tags_raise_no_error(lines: list[str]) -> None:
+    elements, errors = source(HEADER, *lines)
+
+    assert (elements, errors) == ([], [])
+
+
+# Errors (3.12)
+
+
+def test_a_tag_error_is_reported_at_its_line_and_the_element_is_still_produced() -> None:
+    elements, errors = source(HEADER, "@implements(name_from_variable)", "def broken_tag(): ...")
+
+    assert names(elements) == ["broken_tag"]
+    assert refs(elements[0]) == []
+    assert [(error.kind, error.location.line) for error in errors] == [(ErrorKind.TAG, 2)]  # type: ignore[union-attr]
+    assert error_message_starts(errors[0], "@implements arguments must be string literals")
+
+
+def error_message_starts(error, text: str) -> bool:  # type: ignore[no-untyped-def]
+    return error.message.startswith(text)
+
+
+def test_tag_errors_are_reported_for_definitions_outside_the_scope() -> None:
+    elements, errors = source(HEADER, "def outer():", "    @implements(BAD)", "    def inner(): ...", "if True:", '    @implements("REQ-x")', "    def conditional(): ...")
+
+    assert elements == []
+    assert [(error.kind, error.location.line) for error in errors] == [(ErrorKind.TAG, 3), (ErrorKind.TAG, 6)]  # type: ignore[union-attr]
+
+
+def test_errors_are_sorted_by_line_even_when_the_reading_order_differs() -> None:
+    # ast.walk visits the top-level function before the method of the class above it, so the
+    # method's error (line 3) is found after the function's error (line 5) and must be sorted.
+    _, errors = source(HEADER, "class Holder:", "    @implements(bad_method)", "    def method(self): ...", "@implements(bad_function)", "def top(): ...")
+
+    assert [error.location.line for error in errors] == [3, 5]  # type: ignore[union-attr]
+
+
+def test_a_python_syntax_error_gives_no_elements_and_one_error_at_its_line() -> None:
+    elements, errors = source("# REQ-1 is mentioned in a comment", "def ok(): ...", "def broken(:", "    pass")
+
+    assert elements == []
+    assert [(error.kind, error.location.line) for error in errors] == [(ErrorKind.PYTHON_SYNTAX, 3)]  # type: ignore[union-attr]
+    assert errors[0].message.startswith("This file is not valid Python:")
+
+
+def test_a_null_character_is_a_python_syntax_error_at_its_line() -> None:
+    elements, errors = scan_source(SourceFile(path=FILE, text="x = 1\ny = 'REQ-1\x00'\n"))
+
+    assert elements == []
+    assert [(error.kind, error.location.line) for error in errors] == [(ErrorKind.PYTHON_SYNTAX, 2)]  # type: ignore[union-attr]
+
+
+def test_a_broken_file_without_the_marker_never_reaches_the_scanner(tmp_path: Path) -> None:
+    (tmp_path / "template.py").write_text("print 'python 2 template'\n", encoding="utf-8")
+    (tmp_path / "broken.py").write_text("# REQ-1\ndef broken(:\n", encoding="utf-8")
+    (tmp_path / "tagged.py").write_text(f"{HEADER}\n@implements('REQ-1')\ndef ok(): ...\n", encoding="utf-8")
+
+    all_errors = []
+    all_elements = []
+    for relative_path in discover_python_files(tmp_path):
+        source_file = read_source_file(tmp_path, relative_path)
+        if source_file is None:
+            continue
+        elements, errors = scan_source(source_file)  # type: ignore[arg-type]
+        all_elements.extend(elements)
+        all_errors.extend(errors)
+
+    assert [element.file for element in all_elements] == ["tagged.py"]
+    assert [(error.location.file, error.kind) for error in all_errors] == [("broken.py", ErrorKind.PYTHON_SYNTAX)]  # type: ignore[union-attr]
+
+
+# Safety and determinism (4.3)
+
+
+def test_scanning_never_runs_the_code(tmp_path: Path) -> None:
+    marker = tmp_path / "ran.txt"
+    elements, errors = source(
+        HEADER,
+        "from pathlib import Path",
+        f"Path({str(marker)!r}).write_text('ran', encoding='utf-8')",
+        "raise SystemExit(3)",
+        '@implements("REQ-1")',
+        "def tagged(): ...",
+    )
+
+    assert names(elements) == ["tagged"]
+    assert errors == []
+    assert not marker.exists()
+
+
+def test_invalid_escape_sequences_in_scanned_code_raise_no_warning() -> None:
+    # pytest turns warnings into errors, so a warning from the scanned text would fail this test.
+    elements, errors = source(HEADER, '@implements("REQ-1")', 'def f(pattern: str = "\\d+"): ...')
+
+    assert errors == []
+    assert names(elements) == ["f"]
+
+
+def test_scanning_the_same_source_twice_gives_equal_results() -> None:
+    text = [HEADER, '@implements("REQ-2", "REQ-1")', "class Ledger:", '    @implements("REQ-3")', "    def add(self): ..."]
+
+    assert source(*text) == source(*text)
+
+
+# Generated modules (4.4)
+
+ID_CHOICES = ["REQ-1", "REQ-1.2", "candy-ledger/REQ-2.1", "REQ-3", "REQ-1"]
+TAG_LISTS = st.none() | st.lists(st.sampled_from(ID_CHOICES), min_size=1, max_size=3)
+ITEMS = st.one_of(
+    st.tuples(st.just("function"), TAG_LISTS, st.just(())),
+    st.tuples(st.just("class"), TAG_LISTS, st.lists(TAG_LISTS, max_size=3)),
+)
+NOISE = [
+    "def outer():",
+    '    @implements("REQ-9")',
+    "    def inner(): ...",
+    "if True:",
+    '    @implements("REQ-9")',
+    "    def conditional(): ...",
+]
+
+
+def decorator_lines(tags: list[str] | None) -> list[str]:
+    return [] if tags is None else [f"@implements({', '.join(repr(tag) for tag in tags)})"]
+
+
+def expected_references(tags: list[str]) -> tuple[tuple[str | None, str], ...]:
+    pairs = [(None if spec == "" else spec, requirement) for spec, _, requirement in (tag.rpartition("/") for tag in tags)]
+    return tuple(dict.fromkeys(pairs))
+
+
+def render(items) -> tuple[str, list[tuple[str, int, tuple[tuple[str | None, str], ...]]]]:  # type: ignore[no-untyped-def]
+    lines = [HEADER]
+    expected: list[tuple[str, int, tuple[tuple[str | None, str], ...]]] = []
+    for index, (kind, tags, methods) in enumerate(items):
+        name = f"item{index}"
+        lines += decorator_lines(tags)
+        if kind == "function":
+            def_line = len(lines) + 1
+            lines.append(f"def {name}(x: int) -> None: ...")
+            if tags is not None:
+                expected.append((name, def_line, expected_references(tags)))
+            continue
+        class_line = len(lines) + 1
+        lines.append(f"class {name}:")
+        if tags is not None:
+            expected.append((name, class_line, expected_references(tags)))
+        for method_index, method_tags in enumerate(methods):
+            method_name = f"m{method_index}"
+            lines += ["    " + line for line in decorator_lines(method_tags)]
+            method_line = len(lines) + 1
+            lines.append(f"    def {method_name}(self) -> None: ...")
+            if tags is not None or method_tags is not None:
+                expected.append((f"{name}.{method_name}", method_line, expected_references(method_tags) if method_tags is not None else ()))
+        if not methods:
+            lines.append("    pass")
+    lines += NOISE
+    return "\n".join(lines) + "\n", expected
+
+
+@settings(deadline=None)
+@given(st.lists(ITEMS, max_size=5))
+def test_generated_modules_yield_exactly_the_tagged_declarations_in_source_order(items) -> None:  # type: ignore[no-untyped-def]
+    text, expected = render(items)
+
+    elements, errors = scan_source(SourceFile(path=FILE, text=text))
+
+    assert errors == []
+    assert [
+        (element.qualified_name, element.location.line, tuple((reference.spec, reference.requirement_id) for reference in element.references))
+        for element in elements
+    ] == expected
+
+
+# This repository
+
+
+def test_the_models_module_yields_one_element_per_declared_class(design_interfaces) -> None:  # type: ignore[no-untyped-def]
+    source_file = read_source_file(REPOSITORY_ROOT, "src/revenant/models.py")
+    assert isinstance(source_file, SourceFile)
+
+    elements, errors = scan_source(source_file)
+
+    declared_classes = {name: ids for name, (node, ids) in design_interfaces.items() if isinstance(node, ast.ClassDef)}
+    assert errors == []
+    assert sorted(names(elements)) == sorted(declared_classes)
+    for element in elements:
+        expected = tuple(("drift-detector-core", requirement_id) for requirement_id in declared_classes[element.qualified_name])
+        assert tuple((reference.spec, reference.requirement_id) for reference in element.references) == expected
+
+
+def test_every_tagged_definition_in_the_source_tree_agrees_with_the_design(design_interfaces) -> None:  # type: ignore[no-untyped-def]
+    source_root = REPOSITORY_ROOT / "src"
+    checked = 0
+    for relative_path in discover_python_files(source_root):
+        source_file = read_source_file(source_root, relative_path)
+        if source_file is None:
+            continue
+        elements, errors = scan_source(source_file)  # type: ignore[arg-type]
+        assert errors == [], relative_path
+        for element in elements:
+            if element.qualified_name in design_interfaces:
+                _, design_ids = design_interfaces[element.qualified_name]
+                assert tuple((reference.spec, reference.requirement_id) for reference in element.references) == tuple(
+                    ("drift-detector-core", requirement_id) for requirement_id in design_ids
+                ), element.qualified_name
+                checked += 1
+    assert checked >= 40
+
+
+def test_scan_source_matches_its_design_declaration_and_carries_its_design_ids(design_interfaces) -> None:  # type: ignore[no-untyped-def]
+    declared, design_ids = design_interfaces["scan_source"]
+    implemented = next(node for node in ast.parse(SCANNER_FILE.read_text(encoding="utf-8")).body if isinstance(node, ast.FunctionDef) and node.name == "scan_source")
+
+    assert ast.unparse(implemented.args) == ast.unparse(declared.args)
+    assert ast.unparse(implemented.returns) == ast.unparse(declared.returns)  # type: ignore[arg-type]
+    assert vars(scan_source)[REQUIREMENTS_ATTRIBUTE] == tuple(f"drift-detector-core/{requirement_id}" for requirement_id in design_ids)

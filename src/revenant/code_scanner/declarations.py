@@ -23,9 +23,14 @@ def parse_python(source: str) -> ast.Module:
     sequence in a string, are suppressed: they concern the user's code, not the scan.
 
     Raises:
-        SyntaxError: if the source is not valid Python.
-        ValueError: if the source contains a null character.
+        SyntaxError: if the source is not valid Python, including source with a null
+            character. The null check happens here so that every Python version reports
+            the same error, with the line of the first null character.
     """
+    null_index = source.find("\x00")
+    if null_index != -1:
+        line = source.count("\n", 0, null_index) + 1
+        raise SyntaxError("source code cannot contain null characters", ("", line, None, None))
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         return ast.parse(source)
