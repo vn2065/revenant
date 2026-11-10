@@ -91,7 +91,7 @@ Working rules for every task:
   - Tests in `tests/examples/test_candy_ledger.py`: a scan gives only ALIVE findings and exits 0; changing one default in a temporary copy gives exactly one HAUNTED finding and exit 1; `app.openapi()` lists all endpoints.
   - _Requirements: 3.2, 17.1, 17.3_
 
-- [ ] 1.14 Demo checkpoint for Slice 1
+- [x] 1.14 Demo checkpoint for Slice 1
   - Run `revenant scan examples/candy_ledger`: only ALIVE findings, exit 0.
   - Copy the example to a temporary folder, change one parameter default, and scan the copy: one HAUNTED finding with severity `low`, exit 1.
   - Run `revenant scan` at the repository root: declarations that are not built yet show as DEAD once task 3.3 lands. Until then, check that the run reports no errors.
