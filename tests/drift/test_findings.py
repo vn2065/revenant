@@ -5,9 +5,12 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from revenant.drift.findings import finding_id, highest_severity, paired_finding, severity_of
+from revenant.drift.findings import dead_findings, finding_id, highest_severity, paired_finding, requirement_findings, severity_of
+from revenant.drift.linking import spec_index
 from revenant.models import (
+    ClassShape,
     CodeElement,
+    Criterion,
     Difference,
     DifferenceKind,
     Finding,
@@ -17,7 +20,9 @@ from revenant.models import (
     Pairing,
     Parameter,
     ParameterKind,
+    Requirement,
     Severity,
+    Spec,
     SpecReference,
     Status,
 )
@@ -151,12 +156,246 @@ def test_an_unpaired_declaration_is_not_a_paired_finding() -> None:
 # Design conformance and tags
 
 
-@pytest.mark.parametrize("name", ["severity_of", "highest_severity", "finding_id", "paired_finding"])
+@pytest.mark.parametrize("name", ["severity_of", "highest_severity", "finding_id", "paired_finding", "dead_findings", "requirement_findings"])
 def test_function_matches_its_design_declaration_and_carries_its_design_ids(name: str, design_interfaces) -> None:  # type: ignore[no-untyped-def]
     declared, design_ids = design_interfaces[name]
     implemented = next(node for node in ast.parse(FINDINGS_FILE.read_text(encoding="utf-8")).body if isinstance(node, ast.FunctionDef) and node.name == name)
-    function = {"severity_of": severity_of, "highest_severity": highest_severity, "finding_id": finding_id, "paired_finding": paired_finding}[name]
+    function = {
+        "severity_of": severity_of,
+        "highest_severity": highest_severity,
+        "finding_id": finding_id,
+        "paired_finding": paired_finding,
+        "dead_findings": dead_findings,
+        "requirement_findings": requirement_findings,
+    }[name]
 
     assert ast.unparse(implemented.args) == ast.unparse(declared.args)
     assert ast.unparse(implemented.returns) == ast.unparse(declared.returns)  # type: ignore[arg-type]
     assert vars(function)[REQUIREMENTS_ATTRIBUTE] == tuple(f"drift-detector-core/{requirement_id}" for requirement_id in design_ids)
+
+
+# Unpaired declarations (8.1, 8.2, 10.2, 10.7)
+
+
+def class_declaration(*methods: str) -> InterfaceDeclaration:
+    return InterfaceDeclaration(
+        spec="candy-ledger",
+        requirement_ids=("REQ-2.1",),
+        qualified_name="CandyLedger",
+        shape=ClassShape(name="CandyLedger", methods=tuple(FunctionSignature(name=name) for name in methods)),
+        location=Location(file=".kiro/specs/candy-ledger/design.md", line=50),
+        block_first_line=49,
+        block_last_line=60,
+    )
+
+
+def method_declaration(name: str = "add") -> InterfaceDeclaration:
+    return InterfaceDeclaration(
+        spec="candy-ledger",
+        requirement_ids=("REQ-2.1",),
+        qualified_name=f"CandyLedger.{name}",
+        shape=FunctionSignature(name=name),
+        location=Location(file=".kiro/specs/candy-ledger/design.md", line=52),
+        block_first_line=49,
+        block_last_line=60,
+    )
+
+
+def class_element(methods: tuple[str, ...] = ()) -> CodeElement:
+    return CodeElement(
+        file="candy_ledger/models.py",
+        qualified_name="CandyLedger",
+        shape=ClassShape(name="CandyLedger", methods=tuple(FunctionSignature(name=name) for name in methods)),
+        references=(SpecReference(spec="candy-ledger", requirement_id="REQ-2.1", location=Location(file="candy_ledger/models.py", line=10)),),
+        location=Location(file="candy_ledger/models.py", line=10),
+    )
+
+
+def test_an_unpaired_declaration_gives_one_dead_finding_at_its_design_location() -> None:
+    (finding,) = dead_findings([Pairing(declaration=declaration(), element=None)])
+
+    assert finding.status is Status.DEAD
+    assert finding.severity is Severity.HIGH
+    assert finding.id == "candy-ledger/REQ-2.1/add_candy"
+    assert finding.subject == "add_candy"
+    assert finding.requirement_ids == ("REQ-2.1",)
+    assert finding.spec == "candy-ledger"
+    assert finding.spec_location == Location(file=".kiro/specs/candy-ledger/design.md", line=41)
+    assert finding.code_location is None
+    assert finding.differences == () and finding.fixes == ()
+
+
+def test_a_paired_declaration_gives_no_dead_finding() -> None:
+    assert dead_findings([Pairing(declaration=declaration(), element=code())]) == []
+
+
+def test_the_dead_hint_is_one_line_and_names_the_declaration_and_a_qualified_tag() -> None:
+    (finding,) = dead_findings([Pairing(declaration=declaration(("REQ-10", "REQ-2.1")), element=None)])
+
+    assert finding.hint == (
+        'No code is linked to `add_candy`. Tag its implementation with `@implements("candy-ledger/REQ-2.1")`, '
+        "or remove the declaration from design.md."
+    )
+    assert "\n" not in finding.hint
+
+
+def test_a_method_of_a_dead_class_is_not_reported_on_its_own() -> None:
+    findings = dead_findings(
+        [
+            Pairing(declaration=class_declaration("add"), element=None),
+            Pairing(declaration=method_declaration("add"), element=None),
+        ]
+    )
+
+    assert [finding.subject for finding in findings] == ["CandyLedger"]
+
+
+def test_a_declared_method_missing_from_a_paired_class_is_dead() -> None:
+    findings = dead_findings(
+        [
+            Pairing(declaration=class_declaration("add"), element=class_element()),
+            Pairing(declaration=method_declaration("add"), element=None),
+        ]
+    )
+
+    assert [finding.subject for finding in findings] == ["CandyLedger.add"]
+    assert findings[0].hint is not None and '`@implements("candy-ledger/REQ-2.1")`' in findings[0].hint
+
+
+def test_a_declared_method_with_code_gives_no_dead_finding() -> None:
+    findings = dead_findings(
+        [
+            Pairing(declaration=class_declaration("add"), element=class_element(("add",))),
+            Pairing(declaration=method_declaration("add"), element=code()),
+        ]
+    )
+
+    assert findings == []
+
+
+# Requirements without declarations (8.3, 8.4, 8.5, 10.1)
+
+
+def requirement(number: int, criteria: tuple[int, ...] = (), line: int = 30) -> Requirement:
+    file = ".kiro/specs/candy-ledger/requirements.md"
+    return Requirement(
+        number=number,
+        title=f"Requirement {number}",
+        user_story=None,
+        criteria=tuple(Criterion(number=item, text="text", location=Location(file=file, line=line + item)) for item in criteria),
+        location=Location(file=file, line=line),
+    )
+
+
+def spec_of(requirements: tuple[Requirement, ...], interfaces: tuple[InterfaceDeclaration, ...] = ()) -> Spec:
+    return Spec(name="candy-ledger", requirements=requirements, interfaces=interfaces)
+
+
+def tag(requirement_id: str, file: str = "candy_ledger/routes.py", line: int = 18, spec: str | None = None) -> CodeElement:
+    return CodeElement(
+        file=file,
+        qualified_name=f"handler_{line}",
+        shape=FunctionSignature(name=f"handler_{line}"),
+        references=(SpecReference(spec=spec, requirement_id=requirement_id, location=Location(file=file, line=line)),),
+        location=Location(file=file, line=line),
+    )
+
+
+def test_a_traced_requirement_without_declarations_gives_an_alive_finding() -> None:
+    spec = spec_of((requirement(3, line=30),))
+
+    findings, untraced = requirement_findings(spec, [tag("REQ-3", line=18)], spec_index([spec]))
+
+    assert untraced == []
+    (finding,) = findings
+    assert finding.id == "candy-ledger/REQ-3"
+    assert finding.status is Status.ALIVE and finding.severity is Severity.NONE
+    assert finding.subject == "REQ-3" and finding.requirement_ids == ("REQ-3",)
+    assert finding.spec == "candy-ledger"
+    assert finding.spec_location == Location(file=".kiro/specs/candy-ledger/requirements.md", line=30)
+    assert finding.code_location == Location(file="candy_ledger/routes.py", line=18)
+    assert finding.differences == () and finding.hint is None and finding.fixes == ()
+
+
+def test_a_criterion_tag_traces_its_requirement() -> None:
+    spec = spec_of((requirement(1, criteria=(2,)),))
+
+    findings, untraced = requirement_findings(spec, [tag("REQ-1.2")], spec_index([spec]))
+
+    assert [finding.id for finding in findings] == ["candy-ledger/REQ-1"]
+    assert untraced == []
+
+
+def test_a_qualified_tag_naming_this_spec_traces_the_requirement() -> None:
+    spec = spec_of((requirement(3),))
+
+    findings, _ = requirement_findings(spec, [tag("REQ-3", spec="candy-ledger")], spec_index([spec]))
+
+    assert [finding.id for finding in findings] == ["candy-ledger/REQ-3"]
+
+
+def test_a_tag_naming_another_spec_does_not_trace_this_one() -> None:
+    spec = spec_of((requirement(3),))
+
+    findings, untraced = requirement_findings(spec, [tag("REQ-3", spec="other-spec")], spec_index([spec]))
+
+    assert findings == []
+    assert untraced == ["candy-ledger/REQ-3"]
+
+
+def test_a_requirement_with_no_tag_and_no_declaration_is_untraced_and_gets_no_finding() -> None:
+    spec = spec_of((requirement(3),))
+
+    assert requirement_findings(spec, [], spec_index([spec])) == ([], ["candy-ledger/REQ-3"])
+
+
+def test_a_declaration_for_the_requirement_or_one_of_its_criteria_leaves_it_out_of_both_lists() -> None:
+    spec = spec_of(
+        (requirement(1), requirement(2, criteria=(1,))),
+        interfaces=(declaration(("REQ-1",), name="first", line=5), declaration(("REQ-2.1",), name="second", line=9)),
+    )
+
+    assert requirement_findings(spec, [], spec_index([spec])) == ([], [])
+
+
+def test_a_tag_on_a_neighbouring_number_does_not_trace_a_requirement() -> None:
+    spec = spec_of((requirement(1), requirement(10)))
+
+    findings, untraced = requirement_findings(spec, [tag("REQ-10")], spec_index([spec]))
+
+    assert [finding.id for finding in findings] == ["candy-ledger/REQ-10"]
+    assert untraced == ["candy-ledger/REQ-1"]
+
+
+def test_untraced_requirements_are_listed_in_numeric_order() -> None:
+    spec = spec_of((requirement(10), requirement(2), requirement(1)))
+
+    assert requirement_findings(spec, [], spec_index([spec]))[1] == ["candy-ledger/REQ-1", "candy-ledger/REQ-2", "candy-ledger/REQ-10"]
+
+
+def test_the_code_location_is_the_first_tagging_element_in_file_and_line_order() -> None:
+    spec = spec_of((requirement(3),))
+    elements = [
+        tag("REQ-3", file="candy_ledger/routes.py", line=40),
+        tag("REQ-3", file="candy_ledger/routes.py", line=12),
+        tag("REQ-3", file="candy_ledger/models.py", line=90),
+    ]
+
+    ((finding,), _) = requirement_findings(spec, elements, spec_index([spec]))
+
+    assert finding.code_location == Location(file="candy_ledger/models.py", line=90)
+
+
+def test_requirements_without_declarations_only_ever_give_alive_findings_or_untraced_ids() -> None:
+    spec = spec_of((requirement(1, criteria=(1, 2)), requirement(2)))
+
+    findings, untraced = requirement_findings(spec, [tag("REQ-1.2")], spec_index([spec]))
+
+    assert all(finding.status is Status.ALIVE for finding in findings)
+    assert untraced == ["candy-ledger/REQ-2"]
+
+
+def test_an_empty_spec_has_no_findings_and_no_untraced_requirements() -> None:
+    spec = spec_of(())
+
+    assert requirement_findings(spec, [], spec_index([spec])) == ([], [])

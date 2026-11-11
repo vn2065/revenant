@@ -3,15 +3,17 @@
 The engine reads the specs and the Python files, scans the code for tags, and reports
 ambiguous references. If any error exists, the result holds the errors and nothing else:
 partial findings could mislead, since a spec that failed to parse would turn every tag
-pointing at it into a GHOST. Otherwise each spec is paired with the code and every paired
-declaration gets a finding. Findings are sorted by spec, requirement number, name and place.
+pointing at it into a GHOST. Otherwise each spec is paired with the code. Paired declarations
+get ALIVE or HAUNTED findings, unpaired declarations get DEAD findings, and traced requirements
+that have no declaration get ALIVE findings. Requirements that nothing reaches are counted as
+UNTRACED. Findings are sorted by spec, requirement number, name and place.
 """
 
 from pathlib import Path
 
 from revenant import __version__
 from revenant.code_scanner.source_scanner import scan_source
-from revenant.drift.findings import paired_finding
+from revenant.drift.findings import dead_findings, paired_finding, requirement_findings
 from revenant.drift.linking import ambiguous_reference_errors, requirement_sort_key, spec_index
 from revenant.drift.pairing import pair_declarations
 from revenant.models import Direction, Finding, FixPlan, Report, ScanError, ScanResult, Status, Summary
@@ -42,20 +44,28 @@ def scan_project(project_root: Path) -> ScanResult:
         found, scan_errors = scan_source(source)
         elements.extend(found)
         errors.extend(scan_errors)
-    errors.extend(ambiguous_reference_errors(elements, spec_index(specs)))
+    index = spec_index(specs)
+    errors.extend(ambiguous_reference_errors(elements, index))
     if errors:
         report = Report(tool_version=__version__, summary=Summary(), findings=(), errors=tuple(sorted(errors, key=_error_order)))
         return ScanResult(report=report)
 
     findings: list[Finding] = []
+    untraced: list[str] = []
     for spec in specs:
-        for pairing in pair_declarations(spec, elements):
-            if pairing.element is not None:
-                findings.append(paired_finding(pairing))
+        pairings = pair_declarations(spec, elements)
+        findings.extend(paired_finding(pairing) for pairing in pairings if pairing.element is not None)
+        findings.extend(dead_findings(pairings))
+        traced, spec_untraced = requirement_findings(spec, elements, index)
+        findings.extend(traced)
+        untraced.extend(spec_untraced)
     findings.sort(key=_finding_order)
     summary = Summary(
-        alive=sum(1 for finding in findings if finding.status is Status.ALIVE),
-        haunted=sum(1 for finding in findings if finding.status is Status.HAUNTED),
+        alive=_count(findings, Status.ALIVE),
+        haunted=_count(findings, Status.HAUNTED),
+        dead=_count(findings, Status.DEAD),
+        untraced=len(untraced),
+        untraced_requirements=tuple(untraced),
     )
     return ScanResult(report=Report(tool_version=__version__, summary=summary, findings=tuple(findings)))
 
@@ -67,6 +77,10 @@ def find_fix_plan(result: ScanResult, finding_id: str, direction: Direction) -> 
         if plan.proposal.finding_id == finding_id and plan.proposal.direction is direction:
             return plan
     return None
+
+
+def _count(findings: list[Finding], status: Status) -> int:
+    return sum(1 for finding in findings if finding.status is status)
 
 
 def _finding_order(finding: Finding) -> tuple[str, tuple[int, ...], str, str, int, str]:

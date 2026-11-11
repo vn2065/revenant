@@ -158,3 +158,37 @@ def test_scan_project_matches_its_design_declaration_and_carries_its_design_ids(
     assert ast.unparse(implemented.args) == ast.unparse(declared.args)
     assert ast.unparse(implemented.returns) == ast.unparse(declared.returns)  # type: ignore[arg-type]
     assert vars(scan_project_function)[REQUIREMENTS_ATTRIBUTE] == tuple(f"drift-detector-core/{requirement_id}" for requirement_id in design_ids)
+
+
+def test_a_declaration_without_code_is_dead_and_counted_in_the_summary(candy_project) -> None:  # type: ignore[no-untyped-def]
+    result = scan_project(candy_project(code="x = 1\n"))
+
+    (finding,) = result.report.findings
+    assert finding.status is Status.DEAD
+    assert finding.id == "candy-ledger/REQ-2.1/add_candy"
+    assert finding.code_location is None
+    assert finding.hint is not None and "add_candy" in finding.hint
+    assert result.report.summary.dead == 1
+    assert result.report.summary.untraced == 0
+
+
+def test_a_requirement_that_nothing_reaches_is_counted_as_untraced_without_a_finding(candy_project) -> None:  # type: ignore[no-untyped-def]
+    requirements = "### Requirement 2: Add\n\n#### Acceptance Criteria\n\n1. one\n\n### Requirement 3: Unused\n\n#### Acceptance Criteria\n\n1. never linked\n"
+
+    result = scan_project(candy_project(requirements=requirements))
+
+    assert [finding.id for finding in result.report.findings] == ["candy-ledger/REQ-2.1/add_candy"]
+    assert result.report.summary.untraced == 1
+    assert result.report.summary.untraced_requirements == ("candy-ledger/REQ-3",)
+
+
+def test_a_requirement_that_only_tags_reach_is_alive_without_a_declaration(candy_project) -> None:  # type: ignore[no-untyped-def]
+    design = "# Design\n\n## Interfaces\n\nNo interfaces yet.\n"
+    code = 'from revenant.runtime import implements\n\n\n@implements("REQ-3")\ndef audit() -> None:\n    pass\n'
+    requirements = "### Requirement 2: Add\n\n#### Acceptance Criteria\n\n1. one\n\n### Requirement 3: Audit\n\n#### Acceptance Criteria\n\n1. logged\n"
+
+    result = scan_project(candy_project(code=code, design=design, requirements=requirements))
+
+    assert [(finding.status, finding.id) for finding in result.report.findings] == [(Status.ALIVE, "candy-ledger/REQ-3")]
+    assert result.report.summary.alive == 1
+    assert result.report.summary.untraced_requirements == ("candy-ledger/REQ-2",)

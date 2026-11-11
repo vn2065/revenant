@@ -119,7 +119,7 @@ Working rules for every task:
   - Tests in `tests/drift/test_comparison.py`: each field difference kind and its severity; reordered fields give no difference; `Optional[int]` equals `int | None`.
   - _Requirements: 7.3, 7.4, 7.5_
 
-- [ ] 3.3 Report DEAD findings, UNTRACED and traced requirements
+- [x] 3.3 Report DEAD findings, UNTRACED and traced requirements
   - `drift/findings.py`: DEAD for unpaired declarations and for declared methods missing from a paired class, with no separate method findings for a DEAD class; ALIVE for traced requirements without declarations; the UNTRACED count and its ID list; hints.
   - Tests in `tests/drift/test_findings.py`: one DEAD per cause; criteria are never DEAD; a requirement with no declarations and no tags is counted as UNTRACED with no finding; a criterion tag traces its requirement; the DEAD hint names the declaration and a qualified tag.
   - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 10.2, 10.7_

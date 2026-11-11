@@ -767,6 +767,22 @@ Implements: REQ-6.1, REQ-6.4, REQ-10.1
 def paired_finding(pairing: Pairing) -> Finding: ...
 ```
 
+Unpaired declarations (task 3.3).
+
+Implements: REQ-8.1, REQ-8.2, REQ-10.2, REQ-10.7
+
+```python
+def dead_findings(pairings: list[Pairing]) -> list[Finding]: ...
+```
+
+Requirements without declarations (task 3.3).
+
+Implements: REQ-8.3, REQ-8.4, REQ-10.1
+
+```python
+def requirement_findings(spec: Spec, elements: list[CodeElement], index: dict[str, frozenset[str]]) -> tuple[list[Finding], list[str]]: ...
+```
+
 Fixes.
 
 Implements: REQ-11.1, REQ-11.2, REQ-12.3, REQ-12.4

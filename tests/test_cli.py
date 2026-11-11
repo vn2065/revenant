@@ -111,3 +111,12 @@ def test_fix_is_still_a_placeholder() -> None:
 
     assert result.exit_code == 2
     assert "not implemented" in result.stderr
+def test_a_dead_declaration_fails_by_default_and_prints_its_hint(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code="x = 1\n")
+
+    result = runner.invoke(app, ["scan", str(root)])
+
+    assert result.exit_code == 1
+    assert "#### DEAD add_candy" in result.stdout
+    assert 'Tag its implementation with `@implements("candy-ledger/REQ-2.1")`' in result.stdout
+    assert runner.invoke(app, ["scan", str(root), "--fail-on", "HAUNTED"]).exit_code == 0

@@ -8,8 +8,9 @@ This file is the project memory. Update it in the same commit as each task: add 
 ## Current status
 
 - Slice 1 is done (tasks 1.1 to 1.14). Task 2, the save hook, is done. Its trigger is not yet verified (see Next).
-- Slice 2: tasks 3.1 and 3.2 are done. The Slice 2 spec update is committed as 6024ac0. Next is task 3.3.
-- Tests: 1,010 pass with warnings as errors (last full run before ab97dc3).
+- Slice 2: tasks 3.1, 3.2 and 3.3 are done. The Slice 2 spec update is committed as 6024ac0. Next is task 3.4.
+- Tests: 1,033 pass with warnings as errors (last full run, for task 3.3).
+- The root scan reports DEAD for declarations whose code comes in later tasks, and for `runtime.implements` (see Known limits).
 - spec-graveyard: requirements drafted in ab97dc3. Its design and tasks wait for answers to the eight open questions.
 - Not started: Slices 3 to 5 (tasks 4.x to 6.x).
 
@@ -38,6 +39,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 | 95328dd | 2 | Save hook |
 | 745059c | 3.1 | Pydantic and dataclass field extraction |
 | 948f12a | 3.2 | Model comparison by field name |
+| pending | 3.3 | DEAD findings, ALIVE findings for traced requirements, UNTRACED count |
 | 6024ac0 | Spec | Slice 2 spec update: plain-language differences, --show-alive, JSON message |
 | ab97dc3 | Spec | spec-graveyard requirements draft (not final) |
 
@@ -97,6 +99,9 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Finding ID: `<spec>/<lowest requirement>/<qualified name>`. GHOST ID: `ghost/<file>/<qualified name>/<reference>`. IDs never contain line numbers.
 - Findings sort by spec, requirement number (numeric), subject, file, line, then ID.
 - If any error exists, the engine returns errors only, with no findings and no fix plans (13.8). A partial result could turn every tag that points at a broken spec into a GHOST.
+- DEAD (task 3.3): one finding per declaration with no paired code. A declared method is reported only when its class has code, so a DEAD class gives one finding, not one per method (8.2). The hint names the declaration and a qualified tag built from the declaration's lowest requirement ID, because the lowest ID is the one the user should tag.
+- Requirements without declarations (task 3.3): a requirement is traced when a tag names it or one of its criteria. A traced requirement gets an ALIVE finding with ID `<spec>/REQ-N`, subject `REQ-N`, the requirement heading as its spec location, and the first tagging element in file and line order as its code location. Rejected: no code location, because requirement 10.1 requires both locations. An untraced requirement gets no finding; it is listed as `<spec>/REQ-N` in numeric order (8.3, 8.4).
+- The summary counts ALIVE findings from paired declarations and from traced requirements together.
 
 ### Reports and CLI
 
@@ -132,6 +137,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 - `import revenant` followed by `revenant.runtime.implements(...)`, and relative imports, are not tags.
 - Type parameters (`def f[T]`) are not part of a signature.
 - `# spec:` comment tags arrive in task 3.5. `--format json` arrives in task 3.8.
+- `runtime.implements` cannot carry `@implements` on itself, so the root scan reports it DEAD until the `# spec:` comment form arrives in task 3.5.
 
 ## Example project (examples/candy_ledger)
 
@@ -147,10 +153,13 @@ This file is the project memory. Update it in the same commit as each task: add 
 - After an interruption, check `git log` before running a commit again.
 - The full suite takes about 30 seconds. The thorough Hypothesis profile is run with `--hypothesis-profile=thorough`.
 - Mutation scripts are in `%TEMP%\revenant_mutation_*.py`. Delete the `revenant_*` files in `%TEMP%` when the work they belong to is done.
+- Mutation harness pattern (`revenant_mutation_33.py`): copy `src`, `tests`, `.kiro` and `examples` to a work folder, run the baseline first (it must pass), then apply one exact text replacement per mutant and run the targeted tests with `PYTHONPATH` set to the work folder's `src`. Check that each search string matches exactly once. Run it in the background and read the results file.
+- Short foreground commands can still be interrupted (`venant> ^C`). Background processes that write to files work. `ExitCode` from `Start-Process` reads back empty, so exit codes are checked through CliRunner tests.
+- The log row for a task shows `pending` until the next commit fills in its hash.
 
 ## Next
 
-1. Slice 2, in order: 3.3 DEAD, UNTRACED and traced requirements; 3.4 GHOST; 3.5 `# spec:` comment tags; 3.6 plain-language sentences; 3.7 `--show-alive`; 3.8 JSON with `message`; 3.9 candy_ledger comment tags; 3.10 demo.
+1. Slice 2, in order: 3.4 GHOST; 3.5 `# spec:` comment tags; 3.6 plain-language sentences; 3.7 `--show-alive`; 3.8 JSON with `message`; 3.9 candy_ledger comment tags; 3.10 demo.
 2. Slice 3 (4.1 to 4.7), Slice 4 (5.1 to 5.4), Slice 5 (6.1 to 6.5).
 3. At the next session start, save a `.py` file and check that the save hook shows the summary. If it does not, switch the hook to an agent action.
 4. spec-graveyard: once the eight open questions are answered, write its design and tasks, and add the dependency lines to tech.md.
