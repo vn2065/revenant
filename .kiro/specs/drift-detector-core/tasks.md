@@ -112,7 +112,7 @@ Working rules for every task:
   - Tests in `tests/code_scanner/test_declarations.py`: every row of the table; `Field(...)` is required; inherited fields are not included.
   - _Requirements: 2.5, 4.5, 7.1, 7.2_
 
-- [ ] 3.2 Compare models
+- [x] 3.2 Compare models
   - `compare_models` in `drift/comparison.py`: fields compared by name, ignoring order, using the canonical annotations and defaults.
   - Tests in `tests/drift/test_comparison.py`: each field difference kind and its severity; reordered fields give no difference; `Optional[int]` equals `int | None`.
   - _Requirements: 7.3, 7.4, 7.5_
