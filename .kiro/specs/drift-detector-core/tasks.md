@@ -107,7 +107,7 @@ Working rules for every task:
 
 - [ ] 3. Slice 2 (target: Nov 13): schema drift, DEAD, GHOST, UNTRACED, comment tags, JSON report
 
-- [ ] 3.1 Extract model fields
+- [x] 3.1 Extract model fields
   - Extend `extract_class`: Pydantic and dataclass detection, field rules (`ClassVar`, `_` names and `model_config` skipped), and the default and default-factory table.
   - Tests in `tests/code_scanner/test_declarations.py`: every row of the table; `Field(...)` is required; inherited fields are not included.
   - _Requirements: 2.5, 4.5, 7.1, 7.2_

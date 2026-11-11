@@ -4,14 +4,14 @@ The same functions read the Python blocks in `design.md` and the project's sourc
 so both sides of every comparison are built and normalised by one piece of code.
 Annotations and defaults are stored as canonical text (see `annotations.py`).
 
-Model fields are not read yet: `extract_class` returns `data_model=None` until task 3.1.
+Pydantic models and dataclasses also get their fields, read from the class body (task 3.1).
 """
 
 import ast
 import warnings
 
 from revenant.code_scanner.annotations import canonical_annotation, canonical_default
-from revenant.models import ClassShape, FunctionSignature, Parameter, ParameterKind
+from revenant.models import ClassShape, FunctionSignature, ModelField, ModelKind, ModelSchema, Parameter, ParameterKind
 from revenant.runtime import implements
 
 
@@ -69,9 +69,74 @@ def extract_signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> FunctionS
 
 @implements("drift-detector-core/REQ-4.4", "drift-detector-core/REQ-4.5", "drift-detector-core/REQ-7.1", "drift-detector-core/REQ-7.2")
 def extract_class(node: ast.ClassDef) -> ClassShape:
-    """Return a class's name and the signatures of the methods defined directly in its body."""
+    """Return a class's name, its methods, and for a Pydantic model or dataclass its fields.
+
+    Only fields written in the class body are read. Inherited fields are not.
+    """
     methods = tuple(extract_signature(statement) for statement in node.body if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)))
-    return ClassShape(name=node.name, methods=methods)
+    return ClassShape(name=node.name, data_model=_data_model(node), methods=methods)
+
+
+_FIELD_FUNCTIONS = frozenset({"Field", "pydantic.Field", "field", "dataclasses.field"})
+
+
+def _data_model(node: ast.ClassDef) -> ModelSchema | None:
+    kind = _model_kind(node)
+    if kind is None:
+        return None
+    fields = tuple(_model_field(statement) for statement in node.body if _is_model_field(statement))
+    return ModelSchema(kind=kind, fields=fields)
+
+
+def _model_kind(node: ast.ClassDef) -> ModelKind | None:
+    if any(_is_base_model(base) for base in node.bases):
+        return ModelKind.PYDANTIC
+    if any(_is_dataclass_decorator(decorator) for decorator in node.decorator_list):
+        return ModelKind.DATACLASS
+    return None
+
+
+def _is_base_model(base: ast.expr) -> bool:
+    text = ast.unparse(base)
+    return text == "BaseModel" or text.endswith(".BaseModel")
+
+
+def _is_dataclass_decorator(decorator: ast.expr) -> bool:
+    target = decorator.func if isinstance(decorator, ast.Call) else decorator
+    return ast.unparse(target) in ("dataclass", "dataclasses.dataclass")
+
+
+def _is_model_field(statement: ast.stmt) -> bool:
+    if not isinstance(statement, ast.AnnAssign) or not isinstance(statement.target, ast.Name):
+        return False
+    name = statement.target.id
+    if name.startswith("_") or name == "model_config":
+        return False
+    return ast.unparse(statement.annotation).split("[", 1)[0] not in ("ClassVar", "typing.ClassVar")
+
+
+def _model_field(statement: ast.AnnAssign) -> ModelField:
+    assert isinstance(statement.target, ast.Name)
+    name = statement.target.id
+    annotation = canonical_annotation(statement.annotation)
+    value = statement.value
+    if value is None:
+        return ModelField(name=name, annotation=annotation, required=True)
+    if isinstance(value, ast.Call) and ast.unparse(value.func) in _FIELD_FUNCTIONS:
+        return _field_call(name, annotation, value)
+    return ModelField(name=name, annotation=annotation, required=False, default=canonical_default(value))
+
+
+def _field_call(name: str, annotation: str, call: ast.Call) -> ModelField:
+    """Read `Field(...)` or `field(...)` the way the design table says: no default means required."""
+    keywords = {keyword.arg: keyword.value for keyword in call.keywords if keyword.arg is not None}
+    factory = keywords.get("default_factory")
+    if factory is not None:
+        return ModelField(name=name, annotation=annotation, required=False, default_factory=canonical_default(factory))
+    value = keywords.get("default", call.args[0] if call.args else None)
+    if value is None or (isinstance(value, ast.Constant) and value.value is Ellipsis):
+        return ModelField(name=name, annotation=annotation, required=True)
+    return ModelField(name=name, annotation=annotation, required=False, default=canonical_default(value))
 
 
 def _parameter(argument: ast.arg, kind: ParameterKind, default: ast.expr | None) -> Parameter:

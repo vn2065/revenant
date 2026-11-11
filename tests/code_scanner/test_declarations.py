@@ -8,7 +8,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from revenant.code_scanner.declarations import extract_class, extract_signature, parse_python
-from revenant.models import ClassShape, FunctionSignature, Parameter, ParameterKind
+from revenant.models import ClassShape, FunctionSignature, ModelKind, Parameter, ParameterKind
 from revenant.runtime import REQUIREMENTS_ATTRIBUTE
 
 DECLARATIONS_FILE = Path(__file__).resolve().parents[2] / "src" / "revenant" / "code_scanner" / "declarations.py"
@@ -451,3 +451,134 @@ def test_generated_classes_list_exactly_their_direct_methods(name: str, methods:
     shape = class_shape(f"class {name}:\n{body}\n")
 
     assert shape == ClassShape(name=name, methods=tuple(expected for _, expected in methods))
+
+
+# Model fields (2.5, 4.5, 7.1, 7.2)
+
+
+def fields_of(source: str):  # type: ignore[no-untyped-def]
+    shape = class_shape(source)
+    assert shape.data_model is not None
+    return shape.data_model.fields
+
+
+@pytest.mark.parametrize(
+    ("value", "required", "default", "factory"),
+    [
+        ("", True, None, None),
+        (" = Field()", True, None, None),
+        (" = Field(...)", True, None, None),
+        (" = Field(default=...)", True, None, None),
+        (" = Field(1)", False, "1", None),
+        (" = Field(default=1)", False, "1", None),
+        (" = field(default=2)", False, "2", None),
+        (" = Field(None)", False, "None", None),
+        (" = Field(default_factory=list)", False, None, "list"),
+        (" = field(default_factory=dict)", False, None, "dict"),
+        (" = 3", False, "3", None),
+        (" = (1, 2)", False, "(1, 2)", None),
+        (" = None", False, "None", None),
+    ],
+    ids=[
+        "no-value",
+        "Field-empty",
+        "Field-ellipsis",
+        "Field-default-ellipsis",
+        "Field-positional",
+        "Field-default-keyword",
+        "field-default-keyword",
+        "Field-None",
+        "Field-factory",
+        "field-factory",
+        "plain-value",
+        "tuple-value",
+        "None-value",
+    ],
+)
+def test_field_defaults_follow_the_design_table(value: str, required: bool, default: str | None, factory: str | None) -> None:
+    fields = fields_of(f"class Candy(BaseModel):\n    count: int{value}\n")
+
+    assert [(field.required, field.default, field.default_factory) for field in fields] == [(required, default, factory)]
+
+
+@pytest.mark.parametrize("header", ["class Candy(BaseModel):", "class Candy(pydantic.BaseModel):", "class Candy(BaseModel, frozen=True):"])
+def test_pydantic_models_are_recognised_by_their_base(header: str) -> None:
+    data_model = class_shape(f"{header}\n    count: int = 1\n").data_model
+
+    assert data_model is not None and data_model.kind is ModelKind.PYDANTIC
+
+
+@pytest.mark.parametrize("decorator", ["@dataclass", "@dataclasses.dataclass", "@dataclass(frozen=True)", "@dataclasses.dataclass(slots=True)"])
+def test_dataclasses_are_recognised_by_their_decorator(decorator: str) -> None:
+    data_model = class_shape(f"{decorator}\nclass Candy:\n    count: int = 1\n").data_model
+
+    assert data_model is not None and data_model.kind is ModelKind.DATACLASS
+
+
+def test_plain_classes_and_lookalike_bases_have_no_data_model() -> None:
+    for source in [
+        "class Candy:\n    count: int = 1\n",
+        "class Candy(Base):\n    count: int = 1\n",
+        "class Candy(MyBaseModel):\n    count: int = 1\n",
+        "@register\nclass Candy:\n    count: int = 1\n",
+    ]:
+        assert class_shape(source).data_model is None
+
+
+def test_class_variables_private_names_and_model_config_are_not_fields() -> None:
+    fields = fields_of(
+        "class Candy(BaseModel):\n"
+        "    model_config = ConfigDict(frozen=True)\n"
+        "    model_config: ConfigDict = ConfigDict(frozen=True)\n"
+        "    _cache: int = 0\n"
+        "    LIMIT: ClassVar[int] = 10\n"
+        "    LABEL: typing.ClassVar[str] = 'x'\n"
+        "    count: int = 1\n"
+        "    unannotated = 5\n"
+    )
+
+    assert [field.name for field in fields] == ["count"]
+
+
+def test_fields_keep_their_order_and_use_canonical_annotations() -> None:
+    fields = fields_of("class Candy(BaseModel):\n    tags: Optional[List[str]] = None\n    name: str\n    count: int = 1\n")
+
+    assert [(field.name, field.annotation) for field in fields] == [("tags", "list[str] | None"), ("name", "str"), ("count", "int")]
+
+
+def test_only_fields_written_in_the_class_body_are_read() -> None:
+    module = ast.parse("class Base(BaseModel):\n    a: int\n\nclass Child(BaseModel):\n    b: int = 2\n")
+    child = module.body[1]
+    assert isinstance(child, ast.ClassDef)
+
+    data_model = extract_class(child).data_model
+
+    assert data_model is not None
+    assert [field.name for field in data_model.fields] == ["b"]
+
+
+def test_a_subclass_that_names_no_model_base_is_not_a_model() -> None:
+    # Design rule: a class is a model when a base is BaseModel, or a dataclass decorator is
+    # present. A class that only inherits from another model in the file is not recognised.
+    module = ast.parse("class Base(BaseModel):\n    a: int\n\nclass Child(Base):\n    b: int = 2\n")
+    child = module.body[1]
+    assert isinstance(child, ast.ClassDef)
+
+    assert extract_class(child).data_model is None
+
+
+def test_a_model_keeps_its_methods() -> None:
+    shape = class_shape("class Candy(BaseModel):\n    count: int = 1\n    def total(self) -> int: ...\n")
+
+    assert [method.name for method in shape.methods] == ["total"]
+    assert shape.data_model is not None and [field.name for field in shape.data_model.fields] == ["count"]
+
+
+def test_dataclass_fields_with_field_calls_follow_the_same_rules() -> None:
+    fields = fields_of("@dataclass\nclass Candy:\n    tags: list[str] = field(default_factory=list)\n    count: int = field(default=1)\n    name: str = field()\n")
+
+    assert [(field.name, field.required, field.default, field.default_factory) for field in fields] == [
+        ("tags", False, None, "list"),
+        ("count", False, "1", None),
+        ("name", True, None, None),
+    ]
