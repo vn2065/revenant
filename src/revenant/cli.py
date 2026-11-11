@@ -37,7 +37,7 @@ def scan(
 ) -> None:
     """Scan a project and report drift between its Kiro specs and its code."""
     if report_format != "md":
-        raise typer.BadParameter("only md is available in this version; JSON arrives with task 3.6.", param_hint="--format")
+        raise typer.BadParameter("only md is available in this version; JSON arrives with task 3.8.", param_hint="--format")
     failing = _parse_fail_on(fail_on)
     report = scan_project(path).report
     typer.echo(render_markdown(report), nl=False)

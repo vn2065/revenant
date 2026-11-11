@@ -10,6 +10,8 @@ Working rules for every task:
 - Commit when the task is done, as described in the Git section of `tech.md`: one commit per task, with a message naming the task and what it did, and no co-author or AI trailers.
 - Tag new code in `src/revenant/` with qualified IDs, for example `@implements("drift-detector-core/REQ-6.1")`. Qualified IDs are required because `drift-detector-hardening` also defines `REQ-1` to `REQ-4`. Each tagged declaration then moves from DEAD to ALIVE in the save hook's summary.
 - Never touch the seeded drift on the `haunted` branch (see `examples.md`).
+- After each task, update the progress and decisions file `.kiro/steering/progress-and-decisions.md`: the task log with its commit, each design decision with its reason, and any limit found.
+- Change a design declaration in the same commit as its code. The design conformance tests compare each tagged function's signature and tags with its `Implements:` line, so a declaration that changes ahead of its code fails the suite. The `render_markdown` declaration therefore changes in task 3.6 (REQ-18.3) and task 3.7 (`show_alive`, REQ-14.6 to 14.8).
 - Keep tagged test fixtures out of reach of a scan of this repository: put them in source strings, temporary files, or inside test functions, never as top-level tagged definitions in a test module. Test files contain `REQ-`, so they pass the pre-filter and are scanned.
 
 - [ ] 1. Slice 1 (target: Nov 11): parse specs, read `@implements` tags, detect signature drift, report in Markdown
@@ -81,7 +83,7 @@ Working rules for every task:
 
 - [x] 1.12 Wire the engine and `revenant scan`
   - `engine.py`: `scan_project`, which returns errors only whenever any error exists.
-  - `cli.py`: `revenant scan [PATH] --format md --fail-on ...`, with exit codes 0, 1 and 2. `--format json` is accepted from task 3.6.
+  - `cli.py`: `revenant scan [PATH] --format md --fail-on ...`, with exit codes 0, 1 and 2. `--format json` is accepted from task 3.8.
   - Tests in `tests/test_engine.py` and `tests/test_cli.py` with `CliRunner`: exit 0 with no drift; exit 1 with HAUNTED; exit 0 with `--fail-on DEAD` when only HAUNTED exists; exit 2 with an error and no findings; an unknown `--fail-on` status is a usage error.
   - No-network test in `tests/test_engine.py`: a scan still succeeds when `socket.socket.connect` is patched to raise, and an `ast` check finds no import of `socket`, `http`, `urllib`, `requests`, `httpx`, `openai` or `anthropic` in `spec_parser/`, `code_scanner/` or `drift/`.
   - _Requirements: 12.1, 13.1, 13.2, 13.3, 13.4, 13.5, 13.6, 13.8, 15.5_
@@ -105,7 +107,7 @@ Working rules for every task:
   - From here on, keep the hook on while working on this repository, and check its summary after each task.
   - _Requirements: 13.1, 14.3_
 
-- [ ] 3. Slice 2 (target: Nov 13): schema drift, DEAD, GHOST, UNTRACED, comment tags, JSON report
+- [ ] 3. Slice 2 (target: Nov 13): schema drift, DEAD, GHOST, UNTRACED, comment tags, plain-language differences, `--show-alive`, JSON report
 
 - [x] 3.1 Extract model fields
   - Extend `extract_class`: Pydantic and dataclass detection, field rules (`ClassVar`, `_` names and `model_config` skipped), and the default and default-factory table.
@@ -132,21 +134,34 @@ Working rules for every task:
   - Tests in `tests/code_scanner/test_tags.py`: a comment above `def`; a comment above the first decorator; a comment between decorators and `def`; a blank line breaks the link; another comment breaks the link; `# spec:` text inside a string is ignored; a comment without `REQ-` is not a tag; both tag forms on one element link all IDs.
   - _Requirements: 3.6, 3.7, 3.8, 3.12_
 
-- [ ] 3.6 Output the JSON report and finish the Markdown report
-  - `report/json_report.py`: `model_dump_json(indent=2)` plus `"\n"`, with `schema_version` and `tool_version`. `cli.py`: accept `--format json`.
-  - Markdown: the UNTRACED line with its IDs, hints, and the `## Ghosts` section.
-  - Tests in `tests/report/test_json_report.py` and `tests/report/test_markdown_report.py`: the JSON contains all fields from 14.2; scanning a fixture twice, and a CRLF copy of it, gives byte-identical JSON and Markdown; a test asserts that no absolute path or timestamp appears.
-  - _Requirements: 13.7, 14.1, 14.2, 14.3, 14.4, 15.1, 15.2, 15.3, 15.4_
+- [ ] 3.6 Write plain-language differences
+  - `report/wording.py`: `describe_difference(difference)` returns one sentence for each difference kind, using the templates in design.md (Plain-language differences). Names go in backticks, values are plain text, a missing value is `none`, and a declared value and a code value are joined with an arrow.
+  - `report/markdown_report.py`: show these sentences in place of the table of raw difference kinds.
+  - Tests in `tests/report/test_wording.py`: the test loops over every `DifferenceKind`, so a new kind without a sentence fails; the example sentences in the design table (Plain-language differences) come out exactly as written; a missing value shows as `none`; the same difference gives the same sentence on every call. A Markdown test checks that a HAUNTED finding shows its sentences and no raw kind name such as `parameter_default`. A subprocess test runs `revenant scan` with stdout redirected to a file and reads the arrow back as UTF-8.
+  - _Requirements: 13.2, 14.4, 18.1, 18.2, 18.3, 18.5_
 
-- [ ] 3.7 Add comment tags to candy_ledger
+- [ ] 3.7 Show ALIVE findings on request
+  - `report/markdown_report.py`: without `show_alive`, leave ALIVE findings out and end the report with `N ALIVE (hidden; use --show-alive)` when N is above 0. Leave out spec and requirement sections that have no visible finding. With `show_alive`, list ALIVE findings in the usual order and print no hidden line. The summary table is the same either way.
+  - `cli.py`: add the `--show-alive` flag to `revenant scan`. It changes no exit code.
+  - Tests in `tests/report/test_markdown_report.py` and `tests/test_cli.py`: the hidden line shows the right count; no hidden line when nothing is hidden; `--show-alive` lists ALIVE findings in order; the summary counts match with and without the flag; exit codes do not change with the flag.
+  - _Requirements: 13.9, 14.6, 14.7, 14.8_
+
+- [ ] 3.8 Output the JSON report and finish the Markdown report
+  - `report/json_report.py`: serialise the model's data with `json.dumps(indent=2, ensure_ascii=False)` plus `"\n"`. Insert each difference's `message` right after its `kind`. Keep `schema_version` and `tool_version`. `cli.py`: accept `--format json`.
+  - Markdown: the UNTRACED line with its IDs, hints, and the `## Ghosts` section.
+  - Tests in `tests/report/test_json_report.py` and `tests/report/test_markdown_report.py`: the JSON contains all fields from 14.2; `message` follows `kind` and holds the sentence from `describe_difference`; scanning a fixture twice, and a CRLF copy of it, gives byte-identical JSON and Markdown; a test asserts that no absolute path or timestamp appears.
+  - _Requirements: 13.7, 14.1, 14.2, 14.3, 14.4, 15.1, 15.2, 15.3, 15.4, 18.4_
+
+- [ ] 3.9 Add comment tags to candy_ledger
   - Switch two endpoints to the `# spec:` form, one placed above its route decorator. The scan must stay ALIVE only, with UNTRACED 0.
   - Update `tests/examples/test_candy_ledger.py` to assert that both tag forms are present.
   - _Requirements: 17.2, 17.3_
 
-- [ ] 3.8 Demo checkpoint for Slice 2
+- [ ] 3.10 Demo checkpoint for Slice 2
   - In a temporary copy of candy_ledger: change a model field (HAUNTED), delete a tagged endpoint (DEAD), mistype a tag ID (GHOST), and remove the tags of a requirement without interfaces (UNTRACED 1).
-  - Run `revenant scan <copy> --format json` and `--format md`: one finding of each kind, UNTRACED 1, exit 1. With `--fail-on GHOST`, the run still exits 1. With `--fail-on HAUNTED` after the HAUNTED change is reverted, it exits 0.
-  - _Requirements: 13.6, 13.7, 14.1, 14.3_
+  - Run `revenant scan <copy> --format json` and `--format md`: one finding of each kind, UNTRACED 1, exit 1. The Markdown report shows a sentence for each difference. With `--fail-on GHOST`, the run still exits 1. With `--fail-on HAUNTED` after the HAUNTED change is reverted, it exits 0.
+  - Run `revenant scan <copy> --format md --show-alive`: the ALIVE findings appear, and no hidden-count line does.
+  - _Requirements: 13.6, 13.7, 13.9, 14.1, 14.3, 14.6, 14.7, 18.3_
 
 - [ ] 4. Slice 3 (target: Nov 15): code-direction fixes with verification
 

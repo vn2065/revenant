@@ -199,6 +199,7 @@ Out of scope (later specs; the design leaves extension points for them): turning
 6. WHERE `--fail-on` lists one or more of HAUNTED, DEAD and GHOST, THE CLI SHALL treat only the listed statuses as failing.
 7. THE CLI SHALL NOT let the UNTRACED count affect the exit code.
 8. IF any parse error or other tool error occurs, THEN THE CLI SHALL report every error with its file and line where known, report no findings, and exit with code 2.
+9. WHERE `--show-alive` is given, THE CLI SHALL include ALIVE findings in the Markdown report. Without it, the CLI SHALL NOT list ALIVE findings (Requirement 14.6). The flag does not change any exit code.
 
 ### Requirement 14: Report in JSON and Markdown
 
@@ -209,8 +210,11 @@ Out of scope (later specs; the design leaves extension points for them): turning
 1. WHEN `--format json` is given, THE Reporter SHALL output a JSON report serialized from the report's Pydantic models.
 2. THE Reporter SHALL include in the JSON report a schema version, the number of findings per status, the UNTRACED count with the list of UNTRACED requirement IDs, every finding as described in Requirement 10, both fix proposals for each HAUNTED finding, and any errors.
 3. WHEN `--format md` is given, THE Reporter SHALL output a Markdown report that starts with a summary of the ALIVE, HAUNTED, DEAD and GHOST counts and the UNTRACED count with its requirement IDs, then groups findings by spec and by requirement in numeric ID order, then lists GHOST findings in a group of their own.
-4. THE Reporter SHALL show, in the Markdown report, the differences of each HAUNTED finding, both of its fix proposals as `diff` code blocks, and the hint of each DEAD and GHOST finding.
+4. THE Reporter SHALL show, in the Markdown report, one plain-language sentence for each difference of each HAUNTED finding (Requirement 18), both of its fix proposals as `diff` code blocks, and the hint of each DEAD and GHOST finding.
 5. THE Reporter SHALL use the status names ALIVE, HAUNTED, DEAD and GHOST, and the summary label UNTRACED, exactly, in both formats.
+6. WHEN `--format md` is given without `--show-alive`, THE Reporter SHALL list only the non-ALIVE findings, and WHEN any ALIVE finding is hidden, SHALL end the findings with a line such as `62 ALIVE (hidden; use --show-alive)`.
+7. WHEN `--show-alive` is given, THE Reporter SHALL list the ALIVE findings too, in the same order as the other findings, and SHALL NOT print the hidden-count line.
+8. THE Reporter SHALL show the summary table with the counts of all four statuses and the UNTRACED count, whether or not ALIVE findings are listed.
 
 ### Requirement 15: Deterministic results
 
@@ -246,3 +250,15 @@ Out of scope (later specs; the design leaves extension points for them): turning
 5. WHEN `revenant scan examples/candy_ledger` runs on the `haunted` branch, THE CLI SHALL report exactly two HAUNTED findings (one signature, one schema), one DEAD finding and one GHOST finding, an UNTRACED count of 0, and exit with code 1.
 6. THE file `examples/candy_ledger/SEEDED_DRIFT.md` SHALL list each seeded drift with the finding it is expected to produce.
 7. THE test suite SHALL check the `haunted` branch's expected findings without switching the working tree's branch.
+
+### Requirement 18: Plain-language differences
+
+**User Story:** As a developer reading a report, I want each difference explained in one plain sentence, so that I understand the drift without decoding difference kinds.
+
+#### Acceptance Criteria
+
+1. THE Reporter SHALL describe each Difference in one plain-language sentence, produced by `report/wording.py` from the difference's kind, subject and values, and SHALL cover every difference kind.
+2. THE wording SHALL show the names of functions, parameters and fields in backticks, SHALL show values as plain text, SHALL show a missing value as `none`, and SHALL join a declared value and a code value with an arrow, as in `Default changed: `amount` 1 → 5`.
+3. THE Markdown report SHALL show these sentences in place of a table of raw difference kinds.
+4. THE JSON report SHALL keep each difference's raw kind and SHALL add the sentence as a `message` field placed right after `kind`.
+5. THE wording SHALL be a pure function of the difference, so that the same difference always gives the same sentence.

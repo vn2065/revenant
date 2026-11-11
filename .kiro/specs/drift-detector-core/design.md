@@ -50,8 +50,9 @@ This follows `structure.md`, which lists the three top-level modules this design
 | `fixes/proposals.py` | Build and verify both proposals for a HAUNTED finding | 11.1, 11.3, 11.5 |
 | `fixes/unified_diff.py` | `difflib` diff with `a/` and `b/` paths | 11.4 |
 | `fixes/applying.py` | Write a fix, keeping encoding and line endings | 12.3, 12.4 |
-| `report/json_report.py` | JSON rendering | 14.1, 14.2, 15.4 |
-| `report/markdown_report.py` | Markdown rendering | 14.3 to 14.5 |
+| `report/wording.py` | One plain-language sentence per difference | 18.1, 18.2, 18.5 |
+| `report/json_report.py` | JSON rendering, with each difference's `message` | 14.1, 14.2, 15.4, 18.4 |
+| `report/markdown_report.py` | Markdown rendering, sentences, ALIVE visibility | 14.3 to 14.8, 18.3 |
 | `engine.py` | Orchestrates a scan; public Python entry point | 12.2, 13 |
 | `cli.py` | Typer commands `scan` and `fix` | 12, 13 |
 
@@ -239,18 +240,45 @@ Each plan is checked before it is offered. The patched text is re-extracted with
 
 `applying.py` checks that the target file's current content still hashes to `FixPlan.base_sha256`. It then restores the original line endings and BOM, writes to a temporary file in the same folder, and swaps it in with `os.replace`. If the hash differs, it writes nothing and reports a tool error.
 
+### Plain-language differences (`report/wording.py`)
+
+`describe_difference` is a pure function of one `Difference` (18.5). Each sentence is a label, a colon and the change. Names of functions, classes, parameters and fields go in backticks. Values are plain text: annotations and defaults as their canonical text, `required` or `optional` for a field's status, and plain names for parameter kinds (`positional-only`, `positional or keyword`, `keyword-only`, `*args`, `**kwargs`). A missing value is `none`. A declared value and a code value are joined with an arrow (→).
+
+| Kind | Sentence (example) |
+| --- | --- |
+| `name` | Name changed: `add` → `add_candy` |
+| `parameter_missing_in_code` | Parameter missing in code: `amount` |
+| `parameter_extra_in_code` | Parameter added in code: `amount` |
+| `parameter_name` | Parameter renamed: `name` → `candy_name` |
+| `parameter_kind` | Parameter kind changed: `amount` keyword-only → positional or keyword |
+| `parameter_optionality` | Default changed: `amount` none → 5 |
+| `parameter_annotation` | Parameter type changed: `count` int → str |
+| `parameter_default` | Default changed: `amount` 1 → 5 |
+| `return_annotation` | Return type changed: `add_candy` none → CandyItem |
+| `field_missing_in_code` | Field missing in code: `flavor` |
+| `field_extra_in_code` | Field added in code: `flavor` |
+| `field_optionality` | Required status changed: `flavor` required → optional |
+| `field_annotation` | Field type changed: `count` int → str |
+| `field_default` | Default changed: `count` 1 → 5 |
+| `field_default_factory` | Default factory changed: `tags` list → dict |
+
+Requirement 18.2 gives the default-change sentence as its example. The parameter rename, field type change and missing field sentences are fixed by the examples in the Slice 2 brief, and the other rows follow the same pattern. A test loops over every `DifferenceKind`, so a kind without a sentence fails.
+
 ### Reports (`report/`)
 
-- JSON: `report.model_dump_json(indent=2)` followed by `"\n"`. The key order is the model field order. `schema_version` is `"1"`.
-- Markdown: a summary table first (ALIVE, HAUNTED, DEAD, GHOST counts, then UNTRACED with its IDs). Then one `##` section per spec and one `###` section per requirement in numeric order. Each finding shows status, severity, subject, both locations, a table of differences, both proposals as `diff` blocks with their notes, or its hint. A finding linked to several requirements is listed under its first one. GHOST findings follow in a final `## Ghosts` section.
+- JSON: the model's data (`model_dump(mode="json")`) serialised with `json.dumps(indent=2, ensure_ascii=False)` and followed by `"\n"`. Each difference's `message`, its sentence from `describe_difference`, goes right after its `kind` (18.4). The key order is otherwise the model field order. `schema_version` is `"1"`. The renderer adds `message`, not the model, so `models.py` does not import `report/wording.py`.
+- Markdown: a summary table first (ALIVE, HAUNTED, DEAD, GHOST counts, then UNTRACED with its IDs). Then one `##` section per spec and one `###` section per requirement in numeric order. Each finding shows status, severity, subject, both locations, one plain-language sentence per difference (18.3), both proposals as `diff` blocks with their notes, or its hint. A finding linked to several requirements is listed under its first one. GHOST findings follow in a final `## Ghosts` section.
+- ALIVE visibility (14.6 to 14.8): without `show_alive`, ALIVE findings are left out of every section, and a spec or requirement section with no visible finding is left out too. When at least one ALIVE finding is left out, the report ends, after its last section, with the line `N ALIVE (hidden; use --show-alive)`, where N is the number left out. With `show_alive`, ALIVE findings appear in their usual order and no such line is printed. The summary table shows all four status counts and the UNTRACED count either way.
 
 ### Engine and CLI (`engine.py`, `cli.py`)
 
 `scan_project(root)` runs the whole pipeline and returns a `ScanResult`. If any `ScanError` exists, the result holds the errors, no findings and no plans (13.8).
 
-`revenant scan [PATH] --format json|md --fail-on HAUNTED,DEAD,GHOST`
+`revenant scan [PATH] --format json|md --fail-on HAUNTED,DEAD,GHOST [--show-alive]`
 
 - `--fail-on` takes a comma-separated, case-insensitive list. An unknown status is a usage error.
+- `--show-alive` lists the ALIVE findings in the Markdown report (13.9, 14.7). It changes no exit code. The JSON report always holds every finding, so the flag has no effect on it.
+- Output goes to standard output as UTF-8 bytes whatever the console code page, so `revenant scan > report.md` writes the same bytes on Windows as on other systems (13.2, 15.4). The sentences contain an arrow (→), which some Windows code pages cannot encode.
 - Exit codes: 2 if the result has errors; 1 if any finding's status is in `--fail-on`; otherwise 0. UNTRACED is never consulted (13.7).
 
 `revenant fix FINDING_ID --direction spec|code [--apply] [--path PATH]`
@@ -756,6 +784,14 @@ def propose_fixes(finding: Finding, pairing: Pairing, design_source: SourceFile,
 def apply_fix_plan(project_root: Path, plan: FixPlan) -> Path: ...
 ```
 
+Plain-language differences (task 3.6).
+
+Implements: REQ-18.1, REQ-18.2, REQ-18.5
+
+```python
+def describe_difference(difference: Difference) -> str: ...
+```
+
 Markdown report.
 
 Implements: REQ-14.3, REQ-14.4, REQ-14.5
@@ -764,9 +800,9 @@ Implements: REQ-14.3, REQ-14.4, REQ-14.5
 def render_markdown(report: Report) -> str: ...
 ```
 
-JSON report (task 3.6).
+JSON report (task 3.8).
 
-Implements: REQ-14.1, REQ-14.2
+Implements: REQ-14.1, REQ-14.2, REQ-18.4
 
 ```python
 def render_json(report: Report) -> str: ...
