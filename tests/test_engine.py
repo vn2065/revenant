@@ -202,3 +202,12 @@ def test_a_tag_that_no_spec_defines_is_a_ghost_in_the_summary(candy_project) -> 
     assert sorted((finding.status.value, finding.subject) for finding in result.report.findings) == [("ALIVE", "add_candy"), ("GHOST", "helper")]
     assert result.report.summary.alive == 1
     assert result.report.summary.ghost == 1
+
+
+def test_a_comment_tag_pairs_a_declaration_like_a_decorator_does(candy_project) -> None:  # type: ignore[no-untyped-def]
+    code = "# spec: REQ-2.1\ndef add_candy(name: str, count: int = 1) -> None:\n    pass\n"
+
+    result = scan_project(candy_project(code=code))
+
+    assert [(finding.status, finding.id) for finding in result.report.findings] == [(Status.ALIVE, "candy-ledger/REQ-2.1/add_candy")]
+    assert result.report.summary.untraced == 0

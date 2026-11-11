@@ -129,7 +129,7 @@ Working rules for every task:
   - Tests in `tests/drift/test_linking.py`: an unknown ID; an unknown spec name; two unknown IDs on one element give two findings; GHOST IDs contain no line numbers.
   - _Requirements: 9.1, 9.2, 10.2, 10.7_
 
-- [ ] 3.5 Read `# spec:` comment tags
+- [x] 3.5 Read `# spec:` comment tags
   - `code_scanner/tags.py`, comment part: `tokenize`-based reading, comments alone on their line, the upward walk that skips only decorator lines, and comma-separated IDs.
   - Tests in `tests/code_scanner/test_tags.py`: a comment above `def`; a comment above the first decorator; a comment between decorators and `def`; a blank line breaks the link; another comment breaks the link; `# spec:` text inside a string is ignored; a comment without `REQ-` is not a tag; both tag forms on one element link all IDs.
   - _Requirements: 3.6, 3.7, 3.8, 3.12_

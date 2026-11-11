@@ -359,3 +359,36 @@ def test_scan_source_matches_its_design_declaration_and_carries_its_design_ids(d
     assert ast.unparse(implemented.args) == ast.unparse(declared.args)
     assert ast.unparse(implemented.returns) == ast.unparse(declared.returns)  # type: ignore[arg-type]
     assert vars(scan_source)[REQUIREMENTS_ATTRIBUTE] == tuple(f"drift-detector-core/{requirement_id}" for requirement_id in design_ids)
+
+
+def test_a_comment_tag_makes_a_function_an_element_at_its_def_line() -> None:
+    elements, errors = source(HEADER, "# spec: candy-ledger/REQ-2.1", "def add_candy(name: str) -> None: ...")
+
+    assert errors == []
+    assert names(elements) == ["add_candy"]
+    assert elements[0].location.line == 3
+    assert refs(elements[0]) == [("candy-ledger", "REQ-2.1", 2)]
+
+
+def test_a_comment_tag_on_a_method_belongs_to_that_method_only() -> None:
+    elements, errors = source(HEADER, '@implements("REQ-1")', "class Ledger:", "    # spec: REQ-2", "    def add(self) -> None: ...", "    def other(self) -> None: ...")
+
+    assert errors == []
+    assert names(elements) == ["Ledger", "Ledger.add", "Ledger.other"]
+    by_name = {element.qualified_name: element for element in elements}
+    assert refs(by_name["Ledger"]) == [(None, "REQ-1", 2)]
+    assert refs(by_name["Ledger.add"]) == [(None, "REQ-2", 4)]
+    assert refs(by_name["Ledger.other"]) == []
+
+
+def test_the_runtime_module_tags_implements_with_its_comment() -> None:
+    runtime_file = Path(__file__).resolve().parents[2] / "src" / "revenant" / "runtime.py"
+    elements, errors = scan_source(SourceFile(path="src/revenant/runtime.py", text=runtime_file.read_text(encoding="utf-8")))
+
+    assert errors == []
+    (element,) = [element for element in elements if element.qualified_name == "implements"]
+    assert [(spec, requirement_id) for spec, requirement_id, _ in refs(element)] == [
+        ("drift-detector-core", "REQ-3.1"),
+        ("drift-detector-core", "REQ-3.2"),
+        ("drift-detector-core", "REQ-3.3"),
+    ]

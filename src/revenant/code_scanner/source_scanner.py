@@ -2,7 +2,8 @@
 
 The scanner reads the file's text with `ast`. It never imports or runs the code. Only files
 that passed the `REQ-` pre-filter in `project.py` reach it, so a file without any tag
-cannot cause an error here. Comment tags (`# spec:`) are read in task 3.5.
+cannot cause an error here. Tags come from `@implements` decorators and from `# spec:`
+comments, both read by `tags.py`.
 
 Scope: elements come from the module body only. That means top-level functions and
 classes, and the functions defined directly in a top-level class body (methods).
@@ -13,7 +14,7 @@ Definitions nested in functions or classes, and definitions inside module-level 
 import ast
 
 from revenant.code_scanner.declarations import extract_class, extract_signature, parse_python
-from revenant.code_scanner.tags import DecoratorTags, read_implements_imports, read_implements_tags
+from revenant.code_scanner.tags import DefinitionTags, definition_tags, read_comment_tags, read_implements_imports
 from revenant.models import ClassShape, CodeElement, ErrorKind, FunctionSignature, Location, ScanError, SourceFile
 from revenant.runtime import implements
 
@@ -31,9 +32,9 @@ def scan_source(source: SourceFile) -> tuple[list[CodeElement], list[ScanError]]
     method element carries only its own tags, so a method is never linked to a requirement
     through its class. Elements appear in source order.
 
-    Tag errors are reported for every `implements` decorator in the file, including those
-    on definitions outside the scope, so that a malformed tag is never silently ignored.
-    A file that is not valid Python gives no elements and one `python_syntax` error.
+    Tag errors are reported for every definition in the file that carries a tag, including
+    those outside the scope, so that a malformed tag is never silently ignored. A file that
+    is not valid Python gives no elements and one `python_syntax` error.
     """
     try:
         module = parse_python(source.text)
@@ -42,11 +43,12 @@ def scan_source(source: SourceFile) -> tuple[list[CodeElement], list[ScanError]]
         return [], [ScanError(kind=ErrorKind.PYTHON_SYNTAX, message=f"This file is not valid Python: {error.msg}.", location=location)]
 
     imports = read_implements_imports(module)
-    tags: dict[ast.AST, DecoratorTags] = {}
+    comments = read_comment_tags(source.text, source.path)
+    tags: dict[ast.AST, DefinitionTags] = {}
     errors: list[ScanError] = []
     for node in ast.walk(module):
         if isinstance(node, _DEFINITIONS):
-            tags[node] = read_implements_tags(node.decorator_list, imports, source.path)
+            tags[node] = definition_tags(node, imports, comments, source.path)
             errors.extend(tags[node].errors)
 
     elements: list[CodeElement] = []
@@ -71,10 +73,10 @@ def _element(
     file: str,
     qualified_name: str,
     shape: FunctionSignature | ClassShape,
-    tags: DecoratorTags,
+    tags: DefinitionTags,
     node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef,
 ) -> CodeElement:
-    """Build an element located at the `def` or `class` line, not at a decorator."""
+    """Build an element located at the `def` or `class` line, not at a decorator or comment."""
     return CodeElement(
         file=file,
         qualified_name=qualified_name,

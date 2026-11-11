@@ -5,7 +5,14 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from revenant.code_scanner.tags import DecoratorTags, read_implements_imports, read_implements_tags
+from revenant.code_scanner.tags import (
+    DefinitionTags,
+    attached_comment_tag,
+    definition_tags,
+    read_comment_tags,
+    read_implements_imports,
+    read_implements_tags,
+)
 from revenant.models import ErrorKind, Location, SpecReference
 from revenant.runtime import REQUIREMENTS_ATTRIBUTE, implements
 
@@ -18,7 +25,7 @@ def source(*lines: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def tags_by_name(text: str) -> dict[str, DecoratorTags]:
+def tags_by_name(text: str) -> dict[str, DefinitionTags]:
     module = ast.parse(text)
     imports = read_implements_imports(module)
     return {
@@ -28,7 +35,7 @@ def tags_by_name(text: str) -> dict[str, DecoratorTags]:
     }
 
 
-def tags_of(text: str, name: str = "f") -> DecoratorTags:
+def tags_of(text: str, name: str = "f") -> DefinitionTags:
     return tags_by_name(text)[name]
 
 
@@ -36,7 +43,7 @@ def reference(spec: str | None, requirement_id: str, line: int) -> SpecReference
     return SpecReference(spec=spec, requirement_id=requirement_id, location=Location(file=FILE, line=line))
 
 
-def error_lines(tags: DecoratorTags) -> list[int]:
+def error_lines(tags: DefinitionTags) -> list[int]:
     assert all(error.kind is ErrorKind.TAG for error in tags.errors)
     return [error.location.line for error in tags.errors if error.location is not None]
 
@@ -339,12 +346,174 @@ def test_generated_valid_references_are_read_in_order_with_duplicates_dropped(pa
     assert [(reference_.spec, reference_.requirement_id) for reference_ in tags.references] == list(dict.fromkeys(pairs))
 
 
-@pytest.mark.parametrize("name", ["read_implements_imports", "read_implements_tags"])
+@pytest.mark.parametrize("name", ["read_implements_imports", "read_implements_tags", "read_comment_tags", "attached_comment_tag", "definition_tags"])
 def test_function_matches_its_design_declaration_and_carries_its_design_ids(name: str, design_interfaces) -> None:  # type: ignore[no-untyped-def]
     declared, design_ids = design_interfaces[name]
     implemented = next(node for node in ast.parse(TAGS_FILE.read_text(encoding="utf-8")).body if isinstance(node, ast.FunctionDef) and node.name == name)
-    function = {"read_implements_imports": read_implements_imports, "read_implements_tags": read_implements_tags}[name]
+    function = {
+        "read_implements_imports": read_implements_imports,
+        "read_implements_tags": read_implements_tags,
+        "read_comment_tags": read_comment_tags,
+        "attached_comment_tag": attached_comment_tag,
+        "definition_tags": definition_tags,
+    }[name]
 
     assert ast.unparse(implemented.args) == ast.unparse(declared.args)
     assert ast.unparse(implemented.returns) == ast.unparse(declared.returns)  # type: ignore[arg-type]
     assert vars(function)[REQUIREMENTS_ATTRIBUTE] == tuple(f"drift-detector-core/{requirement_id}" for requirement_id in design_ids)
+
+
+# Comment tags (3.6, 3.7, 3.8, 3.12)
+
+
+def merged_tags_by_name(text: str) -> dict[str, DefinitionTags]:
+    module = ast.parse(text)
+    imports = read_implements_imports(module)
+    comments = read_comment_tags(text, FILE)
+    return {
+        node.name: definition_tags(node, imports, comments, FILE)
+        for node in ast.walk(module)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+    }
+
+
+def merged_tags_of(text: str, name: str = "f") -> DefinitionTags:
+    return merged_tags_by_name(text)[name]
+
+
+def test_a_comment_directly_above_the_def_links_its_ids_at_the_comment_line() -> None:
+    tags = merged_tags_of(source(HEADER, "# spec: candy-ledger/REQ-2.1", "def f(): ..."))
+
+    assert tags.tagged
+    assert tags.references == (reference("candy-ledger", "REQ-2.1", 2),)
+    assert tags.errors == ()
+
+
+def test_a_comment_directly_above_the_first_decorator_links_the_definition() -> None:
+    tags = merged_tags_of(source(HEADER, "# spec: REQ-1", "@staticmethod", '@implements("REQ-2")', "def f(): ..."))
+
+    assert tags.references == (reference(None, "REQ-1", 2), reference(None, "REQ-2", 4))
+
+
+def test_a_comment_between_the_decorators_and_the_def_links_the_definition() -> None:
+    tags = merged_tags_of(source(HEADER, "@staticmethod", '@implements("REQ-2")', "# spec: REQ-1", "def f(): ..."))
+
+    assert tags.references == (reference(None, "REQ-2", 3), reference(None, "REQ-1", 4))
+
+
+def test_a_comment_between_two_decorators_does_not_link_and_the_decorator_tag_still_counts() -> None:
+    tags = merged_tags_of(source(HEADER, '@implements("REQ-2")', "# spec: REQ-1", "@staticmethod", "def f(): ..."))
+
+    assert tags.tagged
+    assert tags.references == (reference(None, "REQ-2", 2),)
+
+
+def test_a_multi_line_decorator_is_skipped_as_one_block() -> None:
+    tags = merged_tags_of(source(HEADER, "# spec: REQ-3", "@implements(", '    "REQ-1",', ")", "def f(): ..."))
+
+    assert tags.references == (reference(None, "REQ-3", 2), reference(None, "REQ-1", 4))
+
+
+def test_a_comment_above_an_async_function_or_a_class_links_it() -> None:
+    assert merged_tags_of(source(HEADER, "# spec: REQ-1", "async def f(): ...")).references == (reference(None, "REQ-1", 2),)
+    assert merged_tags_by_name(source(HEADER, "# spec: REQ-2.1", "class Ledger: ..."))["Ledger"].references == (reference(None, "REQ-2.1", 2),)
+
+
+@pytest.mark.parametrize(
+    "between",
+    [["", "# spec-free note"], ["", ""], ["VALUE = 1"], ["# another comment"]],
+    ids=["blank-and-comment", "two-blank-lines", "code", "comment"],
+)
+def test_a_blank_line_code_or_another_comment_breaks_the_link(between: list[str]) -> None:
+    tags = merged_tags_of(source(HEADER, "# spec: REQ-1", *between, "def f(): ..."))
+
+    assert not tags.tagged
+    assert tags.references == ()
+
+
+def test_a_blank_line_between_a_comment_and_a_decorator_breaks_the_link() -> None:
+    tags = merged_tags_of(source(HEADER, "# spec: REQ-1", "", "@staticmethod", "def f(): ..."))
+
+    assert tags.references == ()
+
+
+def test_a_spec_comment_after_code_on_the_same_line_is_not_a_tag() -> None:
+    text = source(HEADER, "VALUE = 1  # spec: REQ-1", "def f(): ...")
+
+    assert not merged_tags_of(text).tagged
+    assert read_comment_tags("VALUE = 1  # spec: REQ-1\n", FILE) == {}
+
+
+def test_spec_text_inside_a_string_is_not_a_comment() -> None:
+    text = source(HEADER, 'SAMPLE = """', "# spec: REQ-1", '"""', "def f(): ...")
+
+    assert not merged_tags_of(text).tagged
+    assert read_comment_tags(text, FILE) == {}
+
+
+def test_a_comment_without_a_requirement_id_is_not_a_tag_and_raises_nothing() -> None:
+    tags = merged_tags_of(source(HEADER, "# spec: none for now", "def f(): ..."))
+
+    assert not tags.tagged
+    assert tags.errors == ()
+
+
+def test_comma_separated_ids_on_one_comment_all_link_at_the_comment_line() -> None:
+    tags = merged_tags_of(source(HEADER, "# spec: REQ-1,REQ-2.3 , candy-ledger/REQ-4", "def f(): ..."))
+
+    assert tags.references == (reference(None, "REQ-1", 2), reference(None, "REQ-2.3", 2), reference("candy-ledger", "REQ-4", 2))
+    assert tags.errors == ()
+
+
+def test_a_repeated_id_across_both_forms_is_kept_once_at_its_first_occurrence() -> None:
+    tags = merged_tags_of(source(HEADER, "# spec: REQ-1, REQ-1", '@implements("REQ-1")', "def f(): ..."))
+
+    assert tags.references == (reference(None, "REQ-1", 2),)
+
+
+def test_both_tag_forms_on_one_element_link_all_their_ids_in_source_order() -> None:
+    tags = merged_tags_of(source(HEADER, "# spec: REQ-2, candy-ledger/REQ-3", '@implements("REQ-1")', "def f(): ..."))
+
+    assert tags.references == (reference(None, "REQ-2", 2), reference("candy-ledger", "REQ-3", 2), reference(None, "REQ-1", 3))
+
+
+@pytest.mark.parametrize("comment", ["# spec: REQ-x", "# spec: see REQ-1", "# spec: REQ-1,", "# spec: REQ-1,,REQ-2", "# spec: REQ-"])
+def test_malformed_ids_in_a_comment_are_tag_errors_at_the_comment_line(comment: str) -> None:
+    tags = merged_tags_of(source(HEADER, comment, "def f(): ..."))
+
+    assert tags.tagged
+    assert error_lines(tags) == [2]
+
+
+def test_valid_ids_in_a_comment_are_kept_beside_an_invalid_one() -> None:
+    tags = merged_tags_of(source(HEADER, "# spec: REQ-1, REQ-x, REQ-2", "def f(): ..."))
+
+    assert tags.references == (reference(None, "REQ-1", 2), reference(None, "REQ-2", 2))
+    assert error_lines(tags) == [2]
+
+
+def test_read_comment_tags_keys_each_comment_by_its_line() -> None:
+    comments = read_comment_tags(source(HEADER, "# spec: REQ-1", "x = 1", "# spec: REQ-2, REQ-3"), FILE)
+
+    assert sorted(comments) == [2, 4]
+    assert comments[4].references == (reference(None, "REQ-2", 4), reference(None, "REQ-3", 4))
+
+
+def test_an_unattached_comment_with_a_malformed_id_gives_no_error() -> None:
+    tags = merged_tags_by_name(source(HEADER, "# spec: REQ-x", "", "def f(): ..."))
+
+    assert tags["f"].errors == ()
+
+
+@given(st.lists(VALID_REFERENCE_PAIRS, min_size=1, max_size=6), st.sampled_from([",", ", ", " ,  ", ",\t"]))
+def test_generated_comment_ids_are_read_in_order_with_duplicates_dropped(pairs: list[tuple[str | None, str]], separator: str) -> None:
+    texts = [requirement if spec is None else f"{spec}/{requirement}" for spec, requirement in pairs]
+    expected: list[tuple[str | None, str]] = []
+    for pair in pairs:
+        if pair not in expected:
+            expected.append(pair)
+
+    tags = merged_tags_of(source(HEADER, "# spec: " + separator.join(texts), "def f(): ..."))
+
+    assert [(reference.spec, reference.requirement_id) for reference in tags.references] == expected
+    assert tags.errors == ()

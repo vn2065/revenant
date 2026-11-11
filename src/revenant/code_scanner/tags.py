@@ -1,4 +1,4 @@
-"""Read `@implements` tags from decorators (Requirements 3.5 and 3.12).
+"""Read `@implements` tags from decorators and `# spec:` tags from comments (Requirements 3.5 to 3.8 and 3.12).
 
 A decorator is a Revenant tag only when it names `revenant.runtime.implements`, as the
 file's own imports show:
@@ -15,10 +15,19 @@ including imports inside functions and `try` blocks.
 
 Each argument must be a string literal matching `QUALIFIED_ID_PATTERN`, the pattern that
 `implements` checks at run time, so the scanner and the runtime accept the same IDs.
-Comment tags (`# spec:`) are read in task 3.5.
+
+A comment is a tag when it stands alone on its line, reads `# spec:`, and names a `REQ-`
+ID. It links to the definition directly below it: the comment sits directly above the
+`def` or `class` line, or directly above the definition's first decorator, and only
+decorator lines may come between it and the definition. Its IDs are split on commas and
+checked like decorator arguments. A definition's tags come from its decorators and from its
+comment together.
 """
 
 import ast
+import io
+import re
+import tokenize
 from dataclasses import dataclass
 
 from revenant.models import ErrorKind, Location, ScanError, SpecReference
@@ -28,6 +37,8 @@ RUNTIME_MODULE = "revenant.runtime"
 PACKAGE = "revenant"
 TAG_NAME = "implements"
 EXAMPLE = 'for example `@implements("REQ-1.2")`'
+SPEC_COMMENT = re.compile(r"#\s*spec:\s*(.*)", re.ASCII)
+EXPECTED_ID = "Expected REQ-<number>[.<number>...], optionally prefixed by a spec name and '/', for example 'candy-ledger/REQ-1.2'."
 
 
 @dataclass(frozen=True)
@@ -43,15 +54,23 @@ class ImplementsImports:
 
 
 @dataclass(frozen=True)
-class DecoratorTags:
-    """The tags on one definition.
+class DefinitionTags:
+    """The tags on one definition, from its decorators and from the `# spec:` comment above it.
 
-    `tagged` is true when a decorator names `implements`, even if its arguments are invalid.
-    `references` are the valid references, without duplicates, in source order. `errors`
-    describe each invalid argument or misuse at its own line.
+    `tagged` is true when a decorator names `implements` or a comment is attached, even if
+    its arguments are invalid. `references` are the valid references, without duplicates,
+    in source order. `errors` describe each invalid argument or misuse at its own line.
     """
 
     tagged: bool = False
+    references: tuple[SpecReference, ...] = ()
+    errors: tuple[ScanError, ...] = ()
+
+
+@dataclass(frozen=True)
+class CommentTag:
+    """The tags in one `# spec:` comment. Its references and errors all sit on the comment's line."""
+
     references: tuple[SpecReference, ...] = ()
     errors: tuple[ScanError, ...] = ()
 
@@ -81,7 +100,7 @@ def read_implements_imports(module: ast.Module) -> ImplementsImports:
 
 
 @implements("drift-detector-core/REQ-3.5", "drift-detector-core/REQ-3.12")
-def read_implements_tags(decorators: list[ast.expr], imports: ImplementsImports, file: str) -> DecoratorTags:
+def read_implements_tags(decorators: list[ast.expr], imports: ImplementsImports, file: str) -> DefinitionTags:
     """Read the `implements` tags among one definition's decorators.
 
     A bare `@implements`, a call without IDs, keyword arguments, non-literal arguments and
@@ -114,23 +133,106 @@ def read_implements_tags(decorators: list[ast.expr], imports: ImplementsImports,
                     )
                 )
                 continue
-            text = argument.value
-            if QUALIFIED_ID_PATTERN.fullmatch(text) is None:
-                errors.append(
-                    _tag_error(
-                        file,
-                        argument.lineno,
-                        f"{text!r} is not a valid requirement ID. Expected REQ-<number>[.<number>...], optionally prefixed by a spec name and '/', "
-                        "for example 'candy-ledger/REQ-1.2'.",
-                    )
-                )
+            reference = _valid_reference(argument.value, file, argument.lineno)
+            if reference is None:
+                errors.append(_invalid_id_error(argument.value, file, argument.lineno))
                 continue
-            spec, _, requirement_id = text.rpartition("/")
-            key = (spec or None, requirement_id)
+            key = (reference.spec, reference.requirement_id)
             if key not in seen:
                 seen.add(key)
-                references.append(SpecReference(spec=spec or None, requirement_id=requirement_id, location=Location(file=file, line=argument.lineno)))
-    return DecoratorTags(tagged=tagged, references=tuple(references), errors=tuple(errors))
+                references.append(reference)
+    return DefinitionTags(tagged=tagged, references=tuple(references), errors=tuple(errors))
+
+
+@implements("drift-detector-core/REQ-3.6", "drift-detector-core/REQ-3.12")
+def read_comment_tags(text: str, file: str) -> dict[int, CommentTag]:
+    """Return the `# spec:` comments of a file that stand alone on their line and name a `REQ-` ID, keyed by line.
+
+    A comment after code on the same line is not a tag (3.6). Each comma-separated ID is checked
+    like a decorator argument, so a malformed one is a `tag` error at the comment's line (3.12).
+    """
+    comments: dict[int, CommentTag] = {}
+    for token in tokenize.generate_tokens(io.StringIO(text).readline):
+        if token.type != tokenize.COMMENT or token.line[: token.start[1]].strip():
+            continue
+        match = SPEC_COMMENT.fullmatch(token.string)
+        if match is None or "REQ-" not in match.group(1):
+            continue
+        line = token.start[0]
+        comments[line] = _comment_tag(match.group(1), file, line)
+    return comments
+
+
+@implements("drift-detector-core/REQ-3.6", "drift-detector-core/REQ-3.7")
+def attached_comment_tag(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef, comments: dict[int, CommentTag]) -> CommentTag | None:
+    """Return the `# spec:` comment that the definition carries, or None when it carries none.
+
+    The comment must sit directly above the `def` or `class` line, or directly above the first
+    decorator. Only decorator lines may come between it and the definition, so a blank line,
+    another comment or code breaks the link (3.7).
+    """
+    decorator_lines: set[int] = set()
+    for decorator in node.decorator_list:
+        decorator_lines.update(range(decorator.lineno, decorator.end_lineno + 1))
+    first_line = min(decorator_lines, default=node.lineno)
+    line = node.lineno - 1
+    while line in decorator_lines:
+        line -= 1
+    if line not in (node.lineno - 1, first_line - 1):
+        return None
+    return comments.get(line)
+
+
+@implements("drift-detector-core/REQ-3.8")
+def definition_tags(
+    node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef,
+    imports: ImplementsImports,
+    comments: dict[int, CommentTag],
+    file: str,
+) -> DefinitionTags:
+    """Return the tags of one definition, read from its decorators and its attached comment together.
+
+    Repeated references are kept once, at their first occurrence in source order.
+    """
+    decorator_tags = read_implements_tags(node.decorator_list, imports, file)
+    comment = attached_comment_tag(node, comments)
+    if comment is None:
+        return decorator_tags
+    references = sorted((*decorator_tags.references, *comment.references), key=lambda reference: reference.location.line)
+    return DefinitionTags(tagged=True, references=_unique(references), errors=(*decorator_tags.errors, *comment.errors))
+
+
+def _comment_tag(text: str, file: str, line: int) -> CommentTag:
+    references: list[SpecReference] = []
+    errors: list[ScanError] = []
+    for item in text.split(","):
+        candidate = item.strip()
+        reference = _valid_reference(candidate, file, line)
+        if reference is None:
+            errors.append(_invalid_id_error(candidate, file, line))
+        else:
+            references.append(reference)
+    return CommentTag(references=_unique(references), errors=tuple(errors))
+
+
+def _valid_reference(text: str, file: str, line: int) -> SpecReference | None:
+    """Return the reference that `text` names, or None when it is not a valid tag ID."""
+    if QUALIFIED_ID_PATTERN.fullmatch(text) is None:
+        return None
+    spec, _, requirement_id = text.rpartition("/")
+    return SpecReference(spec=spec or None, requirement_id=requirement_id, location=Location(file=file, line=line))
+
+
+def _unique(references: list[SpecReference]) -> tuple[SpecReference, ...]:
+    """Keep the first reference for each spec and requirement ID, in the order given."""
+    seen: set[tuple[str | None, str]] = set()
+    kept: list[SpecReference] = []
+    for reference in references:
+        key = (reference.spec, reference.requirement_id)
+        if key not in seen:
+            seen.add(key)
+            kept.append(reference)
+    return tuple(kept)
 
 
 def _refers_to_implements(node: ast.expr, imports: ImplementsImports) -> bool:
@@ -151,6 +253,10 @@ def _dotted_name(node: ast.expr) -> str | None:
         return None
     parts.append(node.id)
     return ".".join(reversed(parts))
+
+
+def _invalid_id_error(text: str, file: str, line: int) -> ScanError:
+    return _tag_error(file, line, f"{text!r} is not a valid requirement ID. {EXPECTED_ID}")
 
 
 def _tag_error(file: str, line: int, message: str) -> ScanError:

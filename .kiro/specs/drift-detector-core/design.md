@@ -149,7 +149,7 @@ Decorators (task 1.9). The scanner tracks imports in the file, wherever they app
 
 Relative imports, another package's `implements`, a local function of the same name, and `import revenant` followed by `revenant.runtime.implements` are not tags, because the file does not bind the runtime module in those cases.
 
-A decorator is a tag when it is a call to one of those names. Each argument must be a string literal matching the qualified-ID pattern from `tech.md`, the same pattern `implements` checks at run time, so the scanner and the runtime accept the same IDs. Anything else is a `tag` error at the argument's line (3.12). A bare `@implements`, a call with no IDs and a keyword argument are `tag` errors too. Repeated references are dropped, keeping the first occurrence, and the rest keep source order. The module's `ImplementsImports` and `DecoratorTags` results are internal to `tags.py`, not shared models.
+A decorator is a tag when it is a call to one of those names. Each argument must be a string literal matching the qualified-ID pattern from `tech.md`, the same pattern `implements` checks at run time, so the scanner and the runtime accept the same IDs. Anything else is a `tag` error at the argument's line (3.12). A bare `@implements`, a call with no IDs and a keyword argument are `tag` errors too. Repeated references are dropped, keeping the first occurrence, and the rest keep source order. The module's `ImplementsImports`, `DefinitionTags` and `CommentTag` results are internal to `tags.py`, not shared models.
 
 Comments (task 3.5). `tokenize` yields `COMMENT` tokens. A comment counts only if it is alone on its line and matches `^#\s*spec:\s*(.*)$` with `REQ-` in the remainder (3.6). For each `def` or `class`, the scanner walks upward from the line above the `def` or `class` keyword, skipping lines covered by the node's decorators. The first other line must be that comment; a blank line, another comment or code ends the search with no tag (3.7). The comment's items are split on commas and validated like decorator arguments.
 
@@ -615,7 +615,31 @@ def read_implements_imports(module: ast.Module) -> ImplementsImports: ...
 Implements: REQ-3.5, REQ-3.12
 
 ```python
-def read_implements_tags(decorators: list[ast.expr], imports: ImplementsImports, file: str) -> DecoratorTags: ...
+def read_implements_tags(decorators: list[ast.expr], imports: ImplementsImports, file: str) -> DefinitionTags: ...
+```
+
+Comment tags (task 3.5).
+
+Implements: REQ-3.6, REQ-3.12
+
+```python
+def read_comment_tags(text: str, file: str) -> dict[int, CommentTag]: ...
+```
+
+Comments attached to a definition (task 3.5).
+
+Implements: REQ-3.6, REQ-3.7
+
+```python
+def attached_comment_tag(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef, comments: dict[int, CommentTag]) -> CommentTag | None: ...
+```
+
+Tags of one definition, from its decorators and its comment (task 3.5).
+
+Implements: REQ-3.8
+
+```python
+def definition_tags(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef, imports: ImplementsImports, comments: dict[int, CommentTag], file: str) -> DefinitionTags: ...
 ```
 
 Canonical annotations and defaults.

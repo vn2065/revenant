@@ -8,9 +8,9 @@ This file is the project memory. Update it in the same commit as each task: add 
 ## Current status
 
 - Slice 1 is done (tasks 1.1 to 1.14). Task 2, the save hook, is done. Its trigger is not yet verified (see Next).
-- Slice 2: tasks 3.1 to 3.4 are done. The Slice 2 spec update is committed as 6024ac0. Next is task 3.5.
-- Tests: 1,043 pass with warnings as errors (last full run, for task 3.4).
-- The root scan reports DEAD for declarations whose code comes in later tasks, and for `runtime.implements` (see Known limits).
+- Slice 2: tasks 3.1 to 3.5 are done. The Slice 2 spec update is committed as 6024ac0. Next is task 3.6.
+- Tests: 1,076 pass with warnings as errors (last full run, for task 3.5).
+- The root scan reports DEAD only for declarations whose code comes in later tasks (currently six: render_json, render_signature, render_class, describe_difference, propose_fixes, apply_fix_plan).
 - spec-graveyard: requirements drafted in ab97dc3. Its design and tasks wait for answers to the eight open questions.
 - Not started: Slices 3 to 5 (tasks 4.x to 6.x).
 
@@ -40,7 +40,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 | 745059c | 3.1 | Pydantic and dataclass field extraction |
 | 948f12a | 3.2 | Model comparison by field name |
 | eda8181 | 3.3 | DEAD findings, ALIVE findings for traced requirements, UNTRACED count |
-| pending | 3.4 | GHOST findings for references that no spec defines |
+| 038b6c8 | 3.4 | GHOST findings for references that no spec defines |
+| pending | 3.5 | `# spec:` comment tags, attached to the definition below them |
 | 6024ac0 | Spec | Slice 2 spec update: plain-language differences, --show-alive, JSON message |
 | ab97dc3 | Spec | spec-graveyard requirements draft (not final) |
 
@@ -71,6 +72,9 @@ This file is the project memory. Update it in the same commit as each task: add 
 - A tag naming `REQ-N` covers `REQ-N` and every `REQ-N.M`, both for pairing and for tracing. `REQ-N.M` does not cover `REQ-N` when pairing, but it still traces `REQ-N`.
 - Tag reading recognises `from revenant.runtime import implements [as x]`, `import *`, `import revenant.runtime [as x]` and `from revenant import runtime [as x]`. Not recognised: relative imports, `import revenant` followed by `revenant.runtime.implements(...)`, and a local function of the same name. Bare `@implements`, calls with no IDs, keyword arguments and non-literal arguments are `tag` errors. Repeated IDs are dropped, and the first occurrence is kept.
 - Requirement-level tags on code: an element tagged `REQ-2` pairs with a lone declaration linked to `REQ-2.1`. An element tagged `REQ-2.1` does not pair with a declaration linked only to `REQ-2`.
+- Comment tags (task 3.5). A `# spec:` comment is a tag only when it stands alone on its line and names a `REQ-` ID. It attaches to the definition in one of two places: directly above the `def` or `class` line (below any decorators), or directly above the first decorator, with only decorator lines between. A comment between two decorators does not attach (3.6, 3.7). A blank line, another comment or code breaks the link. Comment IDs are checked like decorator arguments, and a malformed one is a `tag` error at the comment's line. A comment that attaches to nothing is ignored, even if malformed, because it is not a tag.
+- `DecoratorTags` was renamed `DefinitionTags`, since a definition's tags now come from both forms. `definition_tags` merges them: IDs in source order, repeated IDs kept once at their first occurrence, all errors kept.
+- `runtime.implements` is tagged by the `# spec:` comment written in task 1.3. The scanner has read that comment since task 3.5, so the root scan shows `implements` ALIVE.
 
 ### Parsing
 
@@ -138,8 +142,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Only module-body definitions are scanned as elements.
 - `import revenant` followed by `revenant.runtime.implements(...)`, and relative imports, are not tags.
 - Type parameters (`def f[T]`) are not part of a signature.
-- `# spec:` comment tags arrive in task 3.5. `--format json` arrives in task 3.8.
-- `runtime.implements` cannot carry `@implements` on itself, so the root scan reports it DEAD until the `# spec:` comment form arrives in task 3.5.
+- `--format json` arrives in task 3.8.
+- A `# spec:` comment that attaches to no definition is ignored, even when it is malformed, so a typo in it is silent. Only attached comments are tags.
 - Two GHOST findings for the same reference on two same-named elements in one file share an ID, because the ID has no line number. Duplicate names in one module are rare.
 
 ## Example project (examples/candy_ledger)
@@ -159,10 +163,11 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Mutation harness pattern (`revenant_mutation_33.py`): copy `src`, `tests`, `.kiro` and `examples` to a work folder, run the baseline first (it must pass), then apply one exact text replacement per mutant and run the targeted tests with `PYTHONPATH` set to the work folder's `src`. Check that each search string matches exactly once. Run it in the background and read the results file.
 - Short foreground commands can still be interrupted (`venant> ^C`). Background processes that write to files work. `ExitCode` from `Start-Process` reads back empty, so exit codes are checked through CliRunner tests.
 - The log row for a task shows `pending` until the next commit fills in its hash.
+- Test modules write `# spec:` only inside strings. A real comment in a test module is a tag, and the repository scan would read it.
 
 ## Next
 
-1. Slice 2, in order: 3.5 `# spec:` comment tags; 3.6 plain-language sentences; 3.7 `--show-alive`; 3.8 JSON with `message`; 3.9 candy_ledger comment tags; 3.10 demo.
+1. Slice 2, in order: 3.6 plain-language sentences; 3.7 `--show-alive`; 3.8 JSON with `message`; 3.9 candy_ledger comment tags; 3.10 demo.
 2. Slice 3 (4.1 to 4.7), Slice 4 (5.1 to 5.4), Slice 5 (6.1 to 6.5).
 3. At the next session start, save a `.py` file and check that the save hook shows the summary. If it does not, switch the hook to an agent action.
 4. spec-graveyard: once the eight open questions are answered, write its design and tasks, and add the dependency lines to tech.md.
