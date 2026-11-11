@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Revenant scan on save",
+      "trigger": "PostFileSave",
+      "description": "After a Python file or a spec markdown file is saved, scan the project with revenant and show only the summary table, the UNTRACED line and any errors. Always exits 0 so drift does not look like a failed hook.",
+      "matcher": "(\\.py$)|(\\.kiro[\\\\/]specs[\\\\/].+\\.md$)",
+      "action": {
+        "type": "command",
+        "command": "& '.\\.venv\\Scripts\\revenant.exe' scan --format md 2>&1 | Select-String -Pattern '^\\| |^UNTRACED|^revenant: |^## Errors' ; exit 0",
+        "timeout": 120
+      }
+    }
+  ]
+}

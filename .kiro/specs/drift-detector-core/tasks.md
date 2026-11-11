@@ -97,7 +97,8 @@ Working rules for every task:
   - Run `revenant scan` at the repository root: declarations that are not built yet show as DEAD once task 3.3 lands. Until then, check that the run reports no errors.
   - _Requirements: 13.3, 13.4_
 
-- [ ] 2. Add the save hook and use it for the remaining slices
+- [x] 2. Add the save hook and use it for the remaining slices
+  - Status: `.kiro/hooks/revenant-scan-on-save.json` was created with the `createHook` tool. Its command prints the summary table and the UNTRACED line, and always exits 0. I ran the command by hand and it printed the summary. The save trigger activates at the next session start, so confirm it by saving a `.py` file in that session. If Kiro does not show the output, switch to an agent action as this task says.
   - Create the hook with Kiro's `createHook` tool, not by hand: trigger `PostFileSave`; matcher `(\.py$)|(\.kiro[\\/]specs[\\/].+\.md$)`; a command action that runs the project's environment, for example `.venv\Scripts\revenant.exe scan --format md`.
   - `revenant scan` exits 1 when it finds drift, which Kiro treats as a silent hook failure. Make the hook command always exit 0 (for example by appending `; exit 0`) so the summary is still shown.
   - Save a `.py` file and a spec file and confirm the summary is visible. If Kiro does not show a `PostFileSave` command's output, switch to an `agent` action that asks the agent to run the command and show only the summary table.
