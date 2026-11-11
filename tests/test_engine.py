@@ -192,3 +192,13 @@ def test_a_requirement_that_only_tags_reach_is_alive_without_a_declaration(candy
     assert [(finding.status, finding.id) for finding in result.report.findings] == [(Status.ALIVE, "candy-ledger/REQ-3")]
     assert result.report.summary.alive == 1
     assert result.report.summary.untraced_requirements == ("candy-ledger/REQ-2",)
+
+
+def test_a_tag_that_no_spec_defines_is_a_ghost_in_the_summary(candy_project) -> None:  # type: ignore[no-untyped-def]
+    code = 'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\ndef add_candy(name: str, count: int = 1) -> None:\n    pass\n\n\n@implements("REQ-7")\ndef helper() -> None:\n    pass\n'
+
+    result = scan_project(candy_project(code=code))
+
+    assert sorted((finding.status.value, finding.subject) for finding in result.report.findings) == [("ALIVE", "add_candy"), ("GHOST", "helper")]
+    assert result.report.summary.alive == 1
+    assert result.report.summary.ghost == 1

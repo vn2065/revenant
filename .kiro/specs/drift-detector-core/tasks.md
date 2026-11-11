@@ -124,7 +124,7 @@ Working rules for every task:
   - Tests in `tests/drift/test_findings.py`: one DEAD per cause; criteria are never DEAD; a requirement with no declarations and no tags is counted as UNTRACED with no finding; a criterion tag traces its requirement; the DEAD hint names the declaration and a qualified tag.
   - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 10.2, 10.7_
 
-- [ ] 3.4 Report GHOST findings
+- [x] 3.4 Report GHOST findings
   - `drift/linking.py`: GHOST findings for unknown IDs and unknown spec names, one per unknown reference, each with a hint.
   - Tests in `tests/drift/test_linking.py`: an unknown ID; an unknown spec name; two unknown IDs on one element give two findings; GHOST IDs contain no line numbers.
   - _Requirements: 9.1, 9.2, 10.2, 10.7_

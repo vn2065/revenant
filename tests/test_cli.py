@@ -120,3 +120,16 @@ def test_a_dead_declaration_fails_by_default_and_prints_its_hint(candy_project) 
     assert "#### DEAD add_candy" in result.stdout
     assert 'Tag its implementation with `@implements("candy-ledger/REQ-2.1")`' in result.stdout
     assert runner.invoke(app, ["scan", str(root), "--fail-on", "HAUNTED"]).exit_code == 0
+
+
+def test_a_ghost_tag_fails_by_default_and_is_listed_under_ghosts(candy_project) -> None:  # type: ignore[no-untyped-def]
+    code = 'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\ndef add_candy(name: str, count: int = 1) -> None:\n    pass\n\n\n@implements("REQ-7")\ndef helper() -> None:\n    pass\n'
+    root = candy_project(code=code)
+
+    result = runner.invoke(app, ["scan", str(root)])
+
+    assert result.exit_code == 1
+    assert "## Ghosts" in result.stdout
+    assert "\n### GHOST helper\n" in result.stdout
+    assert "No spec defines `REQ-7`" in result.stdout
+    assert runner.invoke(app, ["scan", str(root), "--fail-on", "HAUNTED,DEAD"]).exit_code == 0

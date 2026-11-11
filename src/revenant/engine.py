@@ -14,7 +14,7 @@ from pathlib import Path
 from revenant import __version__
 from revenant.code_scanner.source_scanner import scan_source
 from revenant.drift.findings import dead_findings, paired_finding, requirement_findings
-from revenant.drift.linking import ambiguous_reference_errors, requirement_sort_key, spec_index
+from revenant.drift.linking import ambiguous_reference_errors, ghost_findings, requirement_sort_key, spec_index
 from revenant.drift.pairing import pair_declarations
 from revenant.models import Direction, Finding, FixPlan, Report, ScanError, ScanResult, Status, Summary
 from revenant.project import discover_python_files, read_source_file
@@ -59,11 +59,13 @@ def scan_project(project_root: Path) -> ScanResult:
         traced, spec_untraced = requirement_findings(spec, elements, index)
         findings.extend(traced)
         untraced.extend(spec_untraced)
+    findings.extend(ghost_findings(elements, index))
     findings.sort(key=_finding_order)
     summary = Summary(
         alive=_count(findings, Status.ALIVE),
         haunted=_count(findings, Status.HAUNTED),
         dead=_count(findings, Status.DEAD),
+        ghost=_count(findings, Status.GHOST),
         untraced=len(untraced),
         untraced_requirements=tuple(untraced),
     )

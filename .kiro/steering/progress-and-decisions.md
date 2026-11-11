@@ -8,8 +8,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 ## Current status
 
 - Slice 1 is done (tasks 1.1 to 1.14). Task 2, the save hook, is done. Its trigger is not yet verified (see Next).
-- Slice 2: tasks 3.1, 3.2 and 3.3 are done. The Slice 2 spec update is committed as 6024ac0. Next is task 3.4.
-- Tests: 1,033 pass with warnings as errors (last full run, for task 3.3).
+- Slice 2: tasks 3.1 to 3.4 are done. The Slice 2 spec update is committed as 6024ac0. Next is task 3.5.
+- Tests: 1,043 pass with warnings as errors (last full run, for task 3.4).
 - The root scan reports DEAD for declarations whose code comes in later tasks, and for `runtime.implements` (see Known limits).
 - spec-graveyard: requirements drafted in ab97dc3. Its design and tasks wait for answers to the eight open questions.
 - Not started: Slices 3 to 5 (tasks 4.x to 6.x).
@@ -39,7 +39,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 | 95328dd | 2 | Save hook |
 | 745059c | 3.1 | Pydantic and dataclass field extraction |
 | 948f12a | 3.2 | Model comparison by field name |
-| pending | 3.3 | DEAD findings, ALIVE findings for traced requirements, UNTRACED count |
+| eda8181 | 3.3 | DEAD findings, ALIVE findings for traced requirements, UNTRACED count |
+| pending | 3.4 | GHOST findings for references that no spec defines |
 | 6024ac0 | Spec | Slice 2 spec update: plain-language differences, --show-alive, JSON message |
 | ab97dc3 | Spec | spec-graveyard requirements draft (not final) |
 
@@ -102,6 +103,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 - DEAD (task 3.3): one finding per declaration with no paired code. A declared method is reported only when its class has code, so a DEAD class gives one finding, not one per method (8.2). The hint names the declaration and a qualified tag built from the declaration's lowest requirement ID, because the lowest ID is the one the user should tag.
 - Requirements without declarations (task 3.3): a requirement is traced when a tag names it or one of its criteria. A traced requirement gets an ALIVE finding with ID `<spec>/REQ-N`, subject `REQ-N`, the requirement heading as its spec location, and the first tagging element in file and line order as its code location. Rejected: no code location, because requirement 10.1 requires both locations. An untraced requirement gets no finding; it is listed as `<spec>/REQ-N` in numeric order (8.3, 8.4).
 - The summary counts ALIVE findings from paired declarations and from traced requirements together.
+- GHOST (task 3.4), in `drift/linking.py` as the design's module table says: one finding per reference that no spec defines, located at the line of its tag, so the code location is the tag rather than the definition. The ID is `ghost/<file>/<element>/<reference as written>`, which holds no line number. `spec` keeps the spec the tag named, if any. The hint has three forms: an unknown plain ID, an unknown spec name, and a known spec that lacks the ID. Ambiguous plain references are not GHOSTs; they are errors.
 
 ### Reports and CLI
 
@@ -138,6 +140,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Type parameters (`def f[T]`) are not part of a signature.
 - `# spec:` comment tags arrive in task 3.5. `--format json` arrives in task 3.8.
 - `runtime.implements` cannot carry `@implements` on itself, so the root scan reports it DEAD until the `# spec:` comment form arrives in task 3.5.
+- Two GHOST findings for the same reference on two same-named elements in one file share an ID, because the ID has no line number. Duplicate names in one module are rare.
 
 ## Example project (examples/candy_ledger)
 
@@ -159,7 +162,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 ## Next
 
-1. Slice 2, in order: 3.4 GHOST; 3.5 `# spec:` comment tags; 3.6 plain-language sentences; 3.7 `--show-alive`; 3.8 JSON with `message`; 3.9 candy_ledger comment tags; 3.10 demo.
+1. Slice 2, in order: 3.5 `# spec:` comment tags; 3.6 plain-language sentences; 3.7 `--show-alive`; 3.8 JSON with `message`; 3.9 candy_ledger comment tags; 3.10 demo.
 2. Slice 3 (4.1 to 4.7), Slice 4 (5.1 to 5.4), Slice 5 (6.1 to 6.5).
 3. At the next session start, save a `.py` file and check that the save hook shows the summary. If it does not, switch the hook to an agent action.
 4. spec-graveyard: once the eight open questions are answered, write its design and tasks, and add the dependency lines to tech.md.

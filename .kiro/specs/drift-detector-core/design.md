@@ -221,6 +221,7 @@ Hints (10.7), one line each:
 - DEAD: ``No code is linked to `add_candy`. Tag its implementation with `@implements("candy-ledger/REQ-2.1")`, or remove the declaration from design.md.``
 - GHOST, unknown ID: ``No spec defines `REQ-9`. Correct the tag, or add the requirement to requirements.md.``
 - GHOST, unknown spec: ``There is no spec named `candy-legder`. Correct the spec name in the tag.``
+- GHOST, qualified ID that a known spec does not define: ``The spec `candy-ledger` does not define `REQ-9`. Correct the tag, or add the requirement to requirements.md.``
 
 ### Fixes (`fixes/`)
 
@@ -739,6 +740,14 @@ Implements: REQ-15.3
 
 ```python
 def requirement_sort_key(requirement_id: str) -> tuple[int, ...]: ...
+```
+
+Unknown references (task 3.4).
+
+Implements: REQ-9.1, REQ-9.2, REQ-10.2, REQ-10.7
+
+```python
+def ghost_findings(elements: list[CodeElement], index: dict[str, frozenset[str]]) -> list[Finding]: ...
 ```
 
 Findings.
