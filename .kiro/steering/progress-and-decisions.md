@@ -1,0 +1,161 @@
+---
+inclusion: always
+---
+# Progress and design decisions: Revenant
+
+This file is the project memory. Update it in the same commit as each task: add the task to the log, record each design decision with its reason, and record each limit found. Remove entries that stop being true.
+
+## Current status
+
+- Slice 1 is done (tasks 1.1 to 1.14). Task 2, the save hook, is done. Its trigger is not yet verified (see Next).
+- Slice 2: tasks 3.1 and 3.2 are done. The Slice 2 spec update is committed as 6024ac0. Next is task 3.3.
+- Tests: 1,010 pass with warnings as errors (last full run before ab97dc3).
+- spec-graveyard: requirements drafted in ab97dc3. Its design and tasks wait for answers to the eight open questions.
+- Not started: Slices 3 to 5 (tasks 4.x to 6.x).
+
+## Task log
+
+| Commit | Task | Result |
+| --- | --- | --- |
+| 022b77f | Planning | Steering docs (product, tech, structure, examples) and the drift-detector-core and drift-detector-hardening specs |
+| 697e289 | Planning | Commit-author line removed from the Git section of tech.md |
+| fb98170 | Planning | Python 3.11 target and slice dates in tasks.md |
+| 88f947f | 1.1 | Project set up on Python 3.11 |
+| f874bc4 | Process | Thorough testing after every task; warnings count as errors |
+| 0e541b6 | 1.2 | Shared Pydantic models in models.py |
+| b47b717 | 1.3 | Runtime module; models tagged with @implements |
+| 225d4cc | 1.4 | Project file discovery and reading |
+| c4b95df | 1.5 | requirements.md parser |
+| 2a12269 | 1.6 | Annotation and default canonicalisation |
+| f8661c1 | 1.7 | Signature and class-method extraction |
+| 475fade | 1.8 | design.md parser and spec loader |
+| 43dbf38 | 1.9 | Decorator tags and source scanner |
+| f7baf1d | 1.10 | Linking, pairing, signature comparison, findings |
+| fecb3b8 | 1.11 | Markdown report |
+| 25ef86f | 1.12 | Engine and revenant scan |
+| ec992b2 | 1.13 | candy_ledger example on main |
+| 6df86da | 1.14 | Slice 1 demo checkpoint |
+| 95328dd | 2 | Save hook |
+| 745059c | 3.1 | Pydantic and dataclass field extraction |
+| 948f12a | 3.2 | Model comparison by field name |
+| 6024ac0 | Spec | Slice 2 spec update: plain-language differences, --show-alive, JSON message |
+| ab97dc3 | Spec | spec-graveyard requirements draft (not final) |
+
+## Design decisions
+
+### Specs and steering
+
+- The project is called Revenant (it was Living Specs). The package is `src/revenant/` and the CLI is `revenant scan` and `revenant fix`. Rejected: keeping the old name.
+- product.md and tech.md are always included. structure.md applies to `src/**` and examples.md to `examples/**`. Rejected: putting the whole example into always-on steering.
+- This file is always included, so each new session starts with the current state.
+- Drift in `examples/candy_ledger/` is seeded on purpose. Never fix it unless asked (examples.md).
+- Qualified tags use `/`: `candy-ledger/REQ-1.2`. Unqualified IDs resolve only when one spec defines them.
+- Steering docs win over the spec when they conflict.
+- UNTRACED is a count in the summary, not a status, and it never affects the exit code.
+- A `# spec:` comment may sit above the first decorator; only decorator lines may come between it and the `def` or `class`.
+- `revenant fix` has no separate apply command. `--apply` writes the change.
+- Diffs are shown for HAUNTED findings only. DEAD and GHOST findings get a one-line hint.
+- Requirement scope: the scan benchmark, spec-markdown rendering, a committed JSON Schema file and cross-OS identical output are in drift-detector-hardening, not in the core spec.
+- Slice target dates: Slice 1 Nov 11, Slice 2 Nov 13, Slice 3 Nov 15, Slice 4 Nov 17, Slice 5 Nov 18.
+- Python 3.11, not 3.12. `enum.StrEnum` needs 3.11, and the machine has Python 3.11.2 installed. Python 3.12's tokenize splits f-strings into several tokens, so tag reading must handle both forms.
+- Build with hatchling. Runtime dependencies: pydantic 2.x and typer. Dev extra: pytest, hypothesis, fastapi. pytest runs with `--import-mode=importlib` and `filterwarnings=error`. The thorough Hypothesis profile (2,000 examples) is registered in `tests/conftest.py`.
+
+### Spec tags and IDs
+
+- Main form: `@implements("REQ-1.2")`, taking one or more IDs. Fallback: `# spec: REQ-1.2` above a `def` or `class`, or above its first decorator.
+- ID pattern `REQ-\d+(\.\d+)*` is compiled with `re.ASCII`, so non-ASCII digits are rejected. The qualified form is `spec/REQ-x`, with the spec name pattern `[a-z0-9]+(-[a-z0-9]+)*`.
+- Requirement IDs come from the numbers written in requirements.md. The `<!-- id: -->` anchor idea was removed, because the written numbers already give stable IDs.
+- A tag naming `REQ-N` covers `REQ-N` and every `REQ-N.M`, both for pairing and for tracing. `REQ-N.M` does not cover `REQ-N` when pairing, but it still traces `REQ-N`.
+- Tag reading recognises `from revenant.runtime import implements [as x]`, `import *`, `import revenant.runtime [as x]` and `from revenant import runtime [as x]`. Not recognised: relative imports, `import revenant` followed by `revenant.runtime.implements(...)`, and a local function of the same name. Bare `@implements`, calls with no IDs, keyword arguments and non-literal arguments are `tag` errors. Repeated IDs are dropped, and the first occurrence is kept.
+- Requirement-level tags on code: an element tagged `REQ-2` pairs with a lone declaration linked to `REQ-2.1`. An element tagged `REQ-2.1` does not pair with a declaration linked only to `REQ-2`.
+
+### Parsing
+
+- Encoding is UTF-8 only. A BOM is stripped and remembered, and CRLF, CR and LF are recorded. The text is normalised to LF and split on `\n` only, never with `splitlines()`, so line numbers match `ast`.
+- Pre-filter: a Python file whose bytes lack `b"REQ-"` is skipped before decoding or parsing. Spec files are never pre-filtered.
+- requirements.md never guesses. Malformed headings, bulleted criteria, and unclosed fences or comments are `spec_syntax` errors. Near misses such as `### Requirement One` or `## Requirement 1` are errors too. Duplicate numbers are errors, and the first occurrence is kept.
+- design.md: `## Interfaces` runs to the next level-1 or level-2 heading. `Implements:` must be followed by a `python` fence. A name declared twice in one design is an error, which is stricter than the per-requirement rule.
+- If requirements.md cannot be read, design.md is not parsed, because every `Implements:` ID would be reported as undefined.
+- `parse_python` raises SyntaxError for NUL characters, with the line number, on every Python version.
+- Annotations are canonicalised: `Optional[X]` becomes `X | None`, unions are flattened, the `typing.` prefix is removed, and List, Dict, Set, FrozenSet, Tuple and Type become builtins. Not equal: member order, duplicates, quoted forward references (`"Candy"` versus `Candy`) and other typing names such as Sequence.
+
+### Scanning and extraction
+
+- Only module-body definitions are elements: top-level functions and classes, and methods of top-level classes. Definitions nested in functions or classes, or inside module-level if, try or with blocks, are not elements.
+- Tag errors are reported for every `implements` decorator in the file, including those outside the element scope.
+- A method element carries only its own tags. Untagged methods of a tagged class still get elements with no references.
+- Models: a direct `BaseModel` base makes a Pydantic model, and a `dataclass` decorator makes a dataclass. Fields are annotated class-body assignments, minus ClassVar, `_` names and `model_config`. Defaults follow the table in design.md.
+- Model comparison: a required field's defaults are compared only for optional fields. A mutant on the required branch is equivalent on the extracted shapes.
+
+### Pairing, comparison and findings
+
+- Pairing runs per spec. A candidate has the same kind and a covering tag. Pass 1 pairs by name. Pass 2 pairs a leftover declaration with a leftover element only when each is the other's only candidate; otherwise both are DEAD. Methods pair through their paired class. A method element is the first `Class.method` below the class line in the same file.
+- Output follows declaration order, and input order does not change results (property-tested).
+- Signatures compare positionally, then the function name and return annotation. `is_async`, decorators, bodies and docstrings are not compared.
+- Models compare fields by name, ignoring field order. Model kind (Pydantic or dataclass) is not compared in v1.
+- Severity: high for names, missing, extra, renamed, reordered or kind-changed parameters, and for required status; medium for annotations; low for defaults and default factories. The highest severity of a finding wins.
+- Finding ID: `<spec>/<lowest requirement>/<qualified name>`. GHOST ID: `ghost/<file>/<qualified name>/<reference>`. IDs never contain line numbers.
+- Findings sort by spec, requirement number (numeric), subject, file, line, then ID.
+- If any error exists, the engine returns errors only, with no findings and no fix plans (13.8). A partial result could turn every tag that points at a broken spec into a GHOST.
+
+### Reports and CLI
+
+- Markdown: a summary table (ALIVE, HAUNTED, DEAD, GHOST), then UNTRACED with its IDs, an Errors section when errors exist, sections per spec and requirement, and a final `## Ghosts` section. Diff fences are longer than any backtick run inside them, and table cells escape pipes.
+- Plain-language sentences come from `report/wording.py`, one per difference kind (the table is in design.md). Names are in backticks, values are plain text, a missing value is `none`, and a declared value and a code value are joined with an arrow.
+- JSON keeps the raw `kind` and adds `message` right after it. The renderer adds `message`, not the model, so `models.py` does not import `report/wording.py` and no import cycle forms.
+- Markdown hides ALIVE findings by default. When any are hidden, the report ends with `N ALIVE (hidden; use --show-alive)`. `--show-alive` lists them. The summary table always shows every count.
+- Output is written as UTF-8 bytes whatever the console code page. Some Windows code pages cannot encode the arrow, so a redirected run could otherwise crash.
+- Exit codes: 0 when no finding has a failing status; 1 when one does (HAUNTED, DEAD and GHOST by default, or the `--fail-on` list); 2 for a tool error, including an unparseable spec and `--format json` before task 3.8.
+- `--fail-on` is case-insensitive. Unknown or empty values are usage errors (exit 2). Errors go to stderr and into the Markdown report. A scan never writes files.
+- `fix` gets a `--path` option, which the design adds, so tests and the demo can target `examples/candy_ledger` from the repository root.
+
+### Save hook (task 2)
+
+- `.kiro/hooks/revenant-scan-on-save.json` was created with the `createHook` tool. It runs on PostFileSave for `.py` files and for spec markdown. Its command prints the summary table, the UNTRACED line and any error lines, and always exits 0. A non-zero exit would be a silent failure in Kiro and would hide the summary.
+- Its trigger is not verified yet. It activates at the next session start.
+
+### Process rules
+
+- Commit one task per commit, with subject `Task X.Y: ...` and body bullets. Author is Vishwa <vn2065@nyu.edu> from the global git config. No co-author or AI lines. Never change git config. Branch is `main`.
+- Keep dependencies minimal. Each new dependency gets a one-line justification in tech.md in the same change.
+- Change a design declaration in the same commit as its code. The design conformance tests compare each tagged function's signature and tags with its `Implements:` line.
+- Put one `Implements:` line in each Interfaces block, and split blocks so that each function cites only its own requirements.
+- A test fixture containing `REQ-` must not be a top-level tagged definition in a test module, because the scanner reads test files.
+- Recursive Hypothesis strategies go straight into `@given`. Drawing them through `st.data()` or `@st.composite` makes pytest hang after the tests finish on this machine (Hypothesis 6.170).
+
+## Known limits (v1)
+
+- A class that inherits its fields from a model defined elsewhere is not recognised as a model.
+- Model kind (Pydantic or dataclass) is not compared.
+- A quoted forward reference (`"Candy"`) is not equal to `Candy`.
+- Only module-body definitions are scanned as elements.
+- `import revenant` followed by `revenant.runtime.implements(...)`, and relative imports, are not tags.
+- Type parameters (`def f[T]`) are not part of a signature.
+- `# spec:` comment tags arrive in task 3.5. `--format json` arrives in task 3.8.
+
+## Example project (examples/candy_ledger)
+
+- A nested project with its own `.kiro/specs/candy-ledger/`. Root scans skip nested projects.
+- A FastAPI app with five endpoints (`add_candy`, `list_candies`, `get_candy`, `eat_candy` with default `amount: int = 1`, `stock_summary`) and two models (`CandyItem`, `StockSummary`).
+- The main branch has no seeded drift. The `haunted` branch is created in task 6.2.
+
+## Process notes for this machine
+
+- Windows and PowerShell. The venv Python is `.\.venv\Scripts\python.exe`, and the CLI is `.\.venv\Scripts\revenant.exe`.
+- Multi-line here-strings in `execute_pwsh` did not run reliably. Write temporary files with the file tool under `%TEMP%`, or pass commit message paragraphs as separate `-m` arguments.
+- Long foreground commands can be interrupted. For pytest, start the process with `Start-Process`, redirect its output to `$env:TEMP\revenant_pytest_out.txt`, wait for it to exit, then read that file.
+- After an interruption, check `git log` before running a commit again.
+- The full suite takes about 30 seconds. The thorough Hypothesis profile is run with `--hypothesis-profile=thorough`.
+- Mutation scripts are in `%TEMP%\revenant_mutation_*.py`. Delete the `revenant_*` files in `%TEMP%` when the work they belong to is done.
+
+## Next
+
+1. Slice 2, in order: 3.3 DEAD, UNTRACED and traced requirements; 3.4 GHOST; 3.5 `# spec:` comment tags; 3.6 plain-language sentences; 3.7 `--show-alive`; 3.8 JSON with `message`; 3.9 candy_ledger comment tags; 3.10 demo.
+2. Slice 3 (4.1 to 4.7), Slice 4 (5.1 to 5.4), Slice 5 (6.1 to 6.5).
+3. At the next session start, save a `.py` file and check that the save hook shows the summary. If it does not, switch the hook to an agent action.
+4. spec-graveyard: once the eight open questions are answered, write its design and tasks, and add the dependency lines to tech.md.
+
+## Open questions
+
+- spec-graveyard: the eight questions in `.kiro/specs/spec-graveyard/requirements.md`.
+- Save hook: whether the trigger fires (Next, item 3).
