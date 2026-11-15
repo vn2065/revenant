@@ -21,6 +21,7 @@ Out of scope (later specs; the design leaves extension points for them): turning
 - **UNTRACED**: a requirement with no interface declarations and no spec tag naming it or its acceptance criteria. UNTRACED is a count in the report summary, not a status or a finding.
 - **Fix proposal**: a unified diff for one HAUNTED finding, in direction `spec` (patches `design.md`) or `code` (patches the source file).
 - **Hint**: a one-line plain-text suggestion of the next step, attached to DEAD and GHOST findings instead of a diff.
+- **Warning**: a note that changes neither the findings nor the exit code, such as a `# spec:` comment that no definition attaches to (Requirement 19).
 - **Spec Parser, Code Scanner, Drift Detector, Fix Generator, Reporter, CLI, Runtime Module**: the parts of Revenant named in the criteria below.
 
 ## Requirements
@@ -262,3 +263,15 @@ Out of scope (later specs; the design leaves extension points for them): turning
 3. THE Markdown report SHALL show these sentences in place of a table of raw difference kinds.
 4. THE JSON report SHALL keep each difference's raw kind and SHALL add the sentence as a `message` field placed right after `kind`.
 5. THE wording SHALL be a pure function of the difference, so that the same difference always gives the same sentence.
+
+### Requirement 19: Unattached spec comments
+
+**User Story:** As a developer who writes `# spec:` comments, I want a comment that Revenant cannot attach to a definition to be reported, so that a misplaced tag does not fail silently.
+
+#### Acceptance Criteria
+
+1. WHEN a `# spec:` comment names a `REQ-` ID but is not attached to a definition (Requirements 3.6 and 3.7), THE Code Scanner SHALL report a warning at the comment's line.
+2. THE warning SHALL read "Unattached spec comment at <file>:<line>: a blank line or other code separates it from the definition" when a definition follows the comment in the same file, and "Unattached spec comment at <file>:<line>: no definition follows it" when none does.
+3. WHEN the definition that follows an unattached comment has the qualified name of a DEAD declaration, THE Drift Detector SHALL add to that finding's hint a sentence that names the comment's file and line, and the hint SHALL remain one line.
+4. THE Reporter SHALL list the warnings after the errors in the Markdown report, in a Warnings section, and SHALL list them in the JSON report in a `warnings` list.
+5. THE CLI SHALL NOT let a warning change the findings or the exit code, and a scan that has only warnings SHALL report its findings as it would without them.

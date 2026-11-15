@@ -83,7 +83,7 @@ Working rules for every task:
 
 - [x] 1.12 Wire the engine and `revenant scan`
   - `engine.py`: `scan_project`, which returns errors only whenever any error exists.
-  - `cli.py`: `revenant scan [PATH] --format md --fail-on ...`, with exit codes 0, 1 and 2. `--format json` is accepted from task 3.8.
+  - `cli.py`: `revenant scan [PATH] --format md --fail-on ...`, with exit codes 0, 1 and 2. `--format json` is accepted from task 3.9.
   - Tests in `tests/test_engine.py` and `tests/test_cli.py` with `CliRunner`: exit 0 with no drift; exit 1 with HAUNTED; exit 0 with `--fail-on DEAD` when only HAUNTED exists; exit 2 with an error and no findings; an unknown `--fail-on` status is a usage error.
   - No-network test in `tests/test_engine.py`: a scan still succeeds when `socket.socket.connect` is patched to raise, and an `ast` check finds no import of `socket`, `http`, `urllib`, `requests`, `httpx`, `openai` or `anthropic` in `spec_parser/`, `code_scanner/` or `drift/`.
   - _Requirements: 12.1, 13.1, 13.2, 13.3, 13.4, 13.5, 13.6, 13.8, 15.5_
@@ -107,7 +107,7 @@ Working rules for every task:
   - From here on, keep the hook on while working on this repository, and check its summary after each task.
   - _Requirements: 13.1, 14.3_
 
-- [ ] 3. Slice 2 (target: Nov 13): schema drift, DEAD, GHOST, UNTRACED, comment tags, plain-language differences, `--show-alive`, JSON report
+- [ ] 3. Slice 2 (target: Nov 13): schema drift, DEAD, GHOST, UNTRACED, comment tags, plain-language differences, `--show-alive`, warnings for unattached spec comments, JSON report
 
 - [x] 3.1 Extract model fields
   - Extend `extract_class`: Pydantic and dataclass detection, field rules (`ClassVar`, `_` names and `model_config` skipped), and the default and default-factory table.
@@ -135,7 +135,7 @@ Working rules for every task:
   - _Requirements: 3.6, 3.7, 3.8, 3.12_
 
 - [ ] 3.6 Write plain-language differences
-  - `report/wording.py`: `describe_difference(difference)` returns one sentence for each difference kind, using the templates in design.md (Plain-language differences). Names go in backticks, values are plain text, a missing value is `none`, and a declared value and a code value are joined with an arrow.
+  - `report/wording.py`: `describe_difference(difference)` returns one sentence for each difference kind, using the templates in design.md (Plain-language differences). Names go in backticks, values are plain text, a missing value is `none`, and a declared value and a code value are joined with an arrow. A field's status reads `Became optional` or `Became required`, and a return annotation's sentence names no function.
   - `report/markdown_report.py`: show these sentences in place of the table of raw difference kinds.
   - Tests in `tests/report/test_wording.py`: the test loops over every `DifferenceKind`, so a new kind without a sentence fails; the example sentences in the design table (Plain-language differences) come out exactly as written; a missing value shows as `none`; the same difference gives the same sentence on every call. A Markdown test checks that a HAUNTED finding shows its sentences and no raw kind name such as `parameter_default`. A subprocess test runs `revenant scan` with stdout redirected to a file and reads the arrow back as UTF-8.
   - _Requirements: 13.2, 14.4, 18.1, 18.2, 18.3, 18.5_
@@ -146,22 +146,32 @@ Working rules for every task:
   - Tests in `tests/report/test_markdown_report.py` and `tests/test_cli.py`: the hidden line shows the right count; no hidden line when nothing is hidden; `--show-alive` lists ALIVE findings in order; the summary counts match with and without the flag; exit codes do not change with the flag.
   - _Requirements: 13.9, 14.6, 14.7, 14.8_
 
-- [ ] 3.8 Output the JSON report and finish the Markdown report
-  - `report/json_report.py`: serialise the model's data with `json.dumps(indent=2, ensure_ascii=False)` plus `"\n"`. Insert each difference's `message` right after its `kind`. Keep `schema_version` and `tool_version`. `cli.py`: accept `--format json`.
-  - Markdown: the UNTRACED line with its IDs, hints, and the `## Ghosts` section.
-  - Tests in `tests/report/test_json_report.py` and `tests/report/test_markdown_report.py`: the JSON contains all fields from 14.2; `message` follows `kind` and holds the sentence from `describe_difference`; scanning a fixture twice, and a CRLF copy of it, gives byte-identical JSON and Markdown; a test asserts that no absolute path or timestamp appears.
-  - _Requirements: 13.7, 14.1, 14.2, 14.3, 14.4, 15.1, 15.2, 15.3, 15.4, 18.4_
+- [ ] 3.8 Warnings for unattached spec comments
+  - `models.py`: `WarningKind` and `ScanWarning` (kind, message, location, and the qualified name of the definition that follows the comment, or none); `Report.warnings`, empty by default. The design declarations for these classes and for the two functions below are added in this task, together with the code.
+  - `code_scanner/source_scanner.py`: `unattached_comment_warnings` reports each `# spec:` comment that names a `REQ-` ID and that no definition attaches to, with the messages of Requirement 19.2.
+  - `drift/findings.py`: `mention_unattached_comments` adds the sentence of Requirement 19.3 to the hint of a DEAD finding whose qualified name matches the definition that follows a warned comment. The hint stays one line.
+  - `engine.py`: warnings come from every file that passes the pre-filter, and they are returned with the errors when there are errors.
+  - `report/markdown_report.py`: a Warnings section after the Errors section, one bullet per warning. The JSON report is task 3.9.
+  - Tests in `tests/code_scanner/test_source_scanner.py`: a comment after a blank line, after code, at the end of the file, and with a malformed ID gives a warning with its message; an attached comment, a comment without `REQ-`, and `# spec:` text inside a string give none. `tests/drift/test_findings.py`: the DEAD hint gains the sentence and stays one line, and a DEAD finding with no matching warning is unchanged. `tests/test_engine.py`: warnings do not change the findings, the exit code or the errors. `tests/report/test_markdown_report.py`: the Warnings section and its place in the report.
+  - _Requirements: 19.1 to 19.5_
 
-- [ ] 3.9 Add comment tags to candy_ledger
+- [ ] 3.9 Output the JSON report and finish the Markdown report
+  - `report/json_report.py`: serialise the model's data with `json.dumps(indent=2, ensure_ascii=False)` plus `"\n"`. Insert each difference's `message` right after its `kind`. Keep `schema_version` and `tool_version`. `cli.py`: accept `--format json`.
+  - Markdown: the UNTRACED line with its IDs, hints, and the `## Ghosts` section. The JSON report lists the warnings in a `warnings` list right after `errors` (19.4).
+  - Tests in `tests/report/test_json_report.py` and `tests/report/test_markdown_report.py`: the JSON contains all fields from 14.2; `message` follows `kind` and holds the sentence from `describe_difference`; scanning a fixture twice, and a CRLF copy of it, gives byte-identical JSON and Markdown; a test asserts that no absolute path or timestamp appears.
+  - _Requirements: 13.7, 14.1, 14.2, 14.3, 14.4, 15.1, 15.2, 15.3, 15.4, 18.4, 19.4_
+
+- [ ] 3.10 Add comment tags to candy_ledger
   - Switch two endpoints to the `# spec:` form, one placed above its route decorator. The scan must stay ALIVE only, with UNTRACED 0.
   - Update `tests/examples/test_candy_ledger.py` to assert that both tag forms are present.
   - _Requirements: 17.2, 17.3_
 
-- [ ] 3.10 Demo checkpoint for Slice 2
+- [ ] 3.11 Demo checkpoint for Slice 2
   - In a temporary copy of candy_ledger: change a model field (HAUNTED), delete a tagged endpoint (DEAD), mistype a tag ID (GHOST), and remove the tags of a requirement without interfaces (UNTRACED 1).
   - Run `revenant scan <copy> --format json` and `--format md`: one finding of each kind, UNTRACED 1, exit 1. The Markdown report shows a sentence for each difference. With `--fail-on GHOST`, the run still exits 1. With `--fail-on HAUNTED` after the HAUNTED change is reverted, it exits 0.
   - Run `revenant scan <copy> --format md --show-alive`: the ALIVE findings appear, and no hidden-count line does.
-  - _Requirements: 13.6, 13.7, 13.9, 14.1, 14.3, 14.6, 14.7, 18.3_
+  - In a copy, separate one `# spec:` comment from its definition with a blank line: one warning with its file and line appears, and the exit code is the same as before the edit.
+  - _Requirements: 13.6, 13.7, 13.9, 14.1, 14.3, 14.6, 14.7, 18.3, 19.5_
 
 - [ ] 4. Slice 3 (target: Nov 15): code-direction fixes with verification
 

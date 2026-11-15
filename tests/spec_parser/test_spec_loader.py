@@ -146,7 +146,7 @@ def test_this_repositorys_specs_load_without_errors(design_interfaces) -> None: 
 
     assert errors == []
     assert [(spec.name, len(spec.requirements), len(spec.interfaces)) for spec in specs] == [
-        ("drift-detector-core", 18, len(design_interfaces)),
+        ("drift-detector-core", 19, len(design_interfaces)),
         ("drift-detector-hardening", 4, 0),
         ("spec-graveyard", 16, 8),
     ]

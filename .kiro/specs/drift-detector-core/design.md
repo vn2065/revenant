@@ -161,6 +161,8 @@ Elements: a tagged top-level function or class gets one `CodeElement`, located a
 
 Errors: tag errors are reported for every `implements` decorator in the file, including those on definitions outside the scope, so that a malformed tag is never silently ignored. A tagged definition with invalid arguments still yields its element, with the valid references; the engine reports the errors and no findings. A syntax error becomes a `python_syntax` error at the reported line (4.6). Because of the pre-filter, a broken file that contains no tag, such as a template or a Python 2 script, never stops a scan.
 
+Unattached spec comments (task 3.8, Requirement 19). A `# spec:` comment that names a `REQ-` ID, but that no definition attaches to, is a warning, not an error. `unattached_comment_warnings` finds these comments with the same tokenizer and the same attachment rule as tags (3.6 and 3.7). The definition that follows the comment in the same file gives the warning its qualified name. The warning message names the comment's file and line, and says that a blank line or other code separates the comment from the definition. When no definition follows the comment, the message says that no definition follows it instead. A file that is not valid Python gives no warnings, because its syntax error is already reported.
+
 ### Rendering (`code_scanner/rendering.py`)
 
 - A signature renders as `def name(params) -> ret:` on one line, or `async def` when `is_async` is set. Over 88 characters it renders one parameter per line with a trailing comma. The `/` and `*` markers are inserted where the parameter kinds require them.
@@ -223,6 +225,8 @@ Hints (10.7), one line each:
 - GHOST, unknown spec: ``There is no spec named `candy-legder`. Correct the spec name in the tag.``
 - GHOST, qualified ID that a known spec does not define: ``The spec `candy-ledger` does not define `REQ-9`. Correct the tag, or add the requirement to requirements.md.``
 
+Unattached comments in DEAD hints (task 3.8, Requirement 19.3). When the definition that follows an unattached spec comment has the qualified name of a DEAD declaration, the DEAD hint gains one sentence: ``A `# spec:` comment at <file>:<line> is not attached to it: a blank line or other code separates it from the definition.`` The hint stays one line. `mention_unattached_comments` adds the sentence after the DEAD findings exist, so `dead_findings` keeps its signature.
+
 ### Fixes (`fixes/`)
 
 `source_patching.py` holds two text operations on Python source, used for both directions:
@@ -243,7 +247,7 @@ Each plan is checked before it is offered. The patched text is re-extracted with
 
 ### Plain-language differences (`report/wording.py`)
 
-`describe_difference` is a pure function of one `Difference` (18.5). Each sentence is a label, a colon and the change. Names of functions, classes, parameters and fields go in backticks. Values are plain text: annotations and defaults as their canonical text, `required` or `optional` for a field's status, and plain names for parameter kinds (`positional-only`, `positional or keyword`, `keyword-only`, `*args`, `**kwargs`). A missing value is `none`. A declared value and a code value are joined with an arrow (→).
+`describe_difference` is a pure function of one `Difference` (18.5). Each sentence is a label, a colon and the change. Names of functions, classes, parameters and fields go in backticks. Values are plain text: annotations and defaults as their canonical text, and plain names for parameter kinds (`positional-only`, `positional or keyword`, `keyword-only`, `*args`, `**kwargs`). A missing value is `none`. A declared value and a code value are joined with an arrow (→). A field's status is not shown as two words: the sentence says `Became optional` or `Became required`, according to the code side. A return annotation's difference has the subject `return`, not a name, so its sentence names no function.
 
 | Kind | Sentence (example) |
 | --- | --- |
@@ -255,10 +259,10 @@ Each plan is checked before it is offered. The patched text is re-extracted with
 | `parameter_optionality` | Default changed: `amount` none → 5 |
 | `parameter_annotation` | Parameter type changed: `count` int → str |
 | `parameter_default` | Default changed: `amount` 1 → 5 |
-| `return_annotation` | Return type changed: `add_candy` none → CandyItem |
+| `return_annotation` | Return type changed: none → CandyItem |
 | `field_missing_in_code` | Field missing in code: `flavor` |
 | `field_extra_in_code` | Field added in code: `flavor` |
-| `field_optionality` | Required status changed: `flavor` required → optional |
+| `field_optionality` | Became optional: `flavor`, or Became required: `flavor` when the code side is required |
 | `field_annotation` | Field type changed: `count` int → str |
 | `field_default` | Default changed: `count` 1 → 5 |
 | `field_default_factory` | Default factory changed: `tags` list → dict |
@@ -268,6 +272,7 @@ Requirement 18.2 gives the default-change sentence as its example. The parameter
 ### Reports (`report/`)
 
 - JSON: the model's data (`model_dump(mode="json")`) serialised with `json.dumps(indent=2, ensure_ascii=False)` and followed by `"\n"`. Each difference's `message`, its sentence from `describe_difference`, goes right after its `kind` (18.4). The key order is otherwise the model field order. `schema_version` is `"1"`. The renderer adds `message`, not the model, so `models.py` does not import `report/wording.py`.
+- Warnings (Requirement 19.4): the Markdown report shows them in a Warnings section after the Errors section, one bullet each, and the JSON report lists them in a `warnings` list right after `errors`. A warning never changes the findings or the exit code, and a scan with only warnings keeps its findings.
 - Markdown: a summary table first (ALIVE, HAUNTED, DEAD, GHOST counts, then UNTRACED with its IDs). Then one `##` section per spec and one `###` section per requirement in numeric order. Each finding shows status, severity, subject, both locations, one plain-language sentence per difference (18.3), both proposals as `diff` blocks with their notes, or its hint. A finding linked to several requirements is listed under its first one. GHOST findings follow in a final `## Ghosts` section.
 - ALIVE visibility (14.6 to 14.8): without `show_alive`, ALIVE findings are left out of every section, and a spec or requirement section with no visible finding is left out too. When at least one ALIVE finding is left out, the report ends, after its last section, with the line `N ALIVE (hidden; use --show-alive)`, where N is the number left out. With `show_alive`, ALIVE findings appear in their usual order and no such line is printed. The summary table shows all four status counts and the UNTRACED count either way.
 

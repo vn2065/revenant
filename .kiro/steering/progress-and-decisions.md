@@ -11,7 +11,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Slice 2: tasks 3.1 to 3.5 are done. The Slice 2 spec update is committed as 6024ac0. Next is task 3.6.
 - Tests: 1,076 pass with warnings as errors (last full run, for task 3.5).
 - The root scan reports DEAD only for declarations whose code comes in later tasks (currently six: render_json, render_signature, render_class, describe_difference, propose_fixes, apply_fix_plan).
-- spec-graveyard: requirements final (16 requirements), with design.md and tasks.md written in the commit after ab97dc3. Implementation starts at its task 1.1. Its task 3.3 needs drift-detector-core task 5.2 (`apply_fix_plan`), and its task 1.2 needs task 3.6 (wording).
+- Slice 2 has been renumbered: 3.6 wording, 3.7 `--show-alive`, 3.8 warnings (new), 3.9 JSON, 3.10 candy comment tags, 3.11 demo.
+- spec-graveyard: requirements final (16 requirements), with design.md and tasks.md written in f3685a2. Implementation starts at its task 1.1. Its task 3.3 needs drift-detector-core task 5.2 (`apply_fix_plan`), and its task 1.2 needs task 3.6 (wording).
 - Not started: Slices 3 to 5 (tasks 4.x to 6.x).
 
 ## Task log
@@ -113,6 +114,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 ### Reports and CLI
 
 - Markdown: a summary table (ALIVE, HAUNTED, DEAD, GHOST), then UNTRACED with its IDs, an Errors section when errors exist, sections per spec and requirement, and a final `## Ghosts` section. Diff fences are longer than any backtick run inside them, and table cells escape pipes.
+- Warnings (decided by the user): unattached `# spec:` comments are warnings in a Markdown Warnings section and a JSON `warnings` list. A warning never changes the findings or the exit code. The DEAD hint names a warned comment when the definition after it has the DEAD name. The no-definition message is our addition. Reason: a misplaced tag used to fail silently.
+- Wording (decided by the user): "Became optional" and "Became required" replace "Required status changed". A return annotation's sentence names no function, because its difference's subject is `return`.
 - Plain-language sentences come from `report/wording.py`, one per difference kind (the table is in design.md). Names are in backticks, values are plain text, a missing value is `none`, and a declared value and a code value are joined with an arrow.
 - JSON keeps the raw `kind` and adds `message` right after it. The renderer adds `message`, not the model, so `models.py` does not import `report/wording.py` and no import cycle forms.
 - Markdown hides ALIVE findings by default. When any are hidden, the report ends with `N ALIVE (hidden; use --show-alive)`. `--show-alive` lists them. The summary table always shows every count.
@@ -153,7 +156,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 - `import revenant` followed by `revenant.runtime.implements(...)`, and relative imports, are not tags.
 - Type parameters (`def f[T]`) are not part of a signature.
 - `--format json` arrives in task 3.8.
-- A `# spec:` comment that attaches to no definition is ignored, even when it is malformed, so a typo in it is silent. Only attached comments are tags.
+- A `# spec:` comment that attaches to no definition is a warning (Requirement 19, task 3.8), not a tag. Only attached comments are tags. Until task 3.8 lands, such a comment is silent.
 - Two GHOST findings for the same reference on two same-named elements in one file share an ID, because the ID has no line number. Duplicate names in one module are rare.
 
 ## Example project (examples/candy_ledger)
@@ -177,7 +180,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 ## Next
 
-1. Slice 2, in order: 3.6 plain-language sentences; 3.7 `--show-alive`; 3.8 JSON with `message`; 3.9 candy_ledger comment tags; 3.10 demo.
+1. Slice 2, in order: 3.6 plain-language sentences; 3.7 `--show-alive`; 3.8 warnings for unattached spec comments; 3.9 JSON with `message` and warnings; 3.10 candy_ledger comment tags; 3.11 demo.
 2. Slice 3 (4.1 to 4.7), Slice 4 (5.1 to 5.4), Slice 5 (6.1 to 6.5).
 3. At the next session start, save a `.py` file and check that the save hook shows the summary. If it does not, switch the hook to an agent action.
 4. spec-graveyard: once the eight open questions are answered, write its design and tasks, and add the dependency lines to tech.md.
