@@ -11,7 +11,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Slice 2: tasks 3.1 to 3.5 are done. The Slice 2 spec update is committed as 6024ac0. Next is task 3.6.
 - Tests: 1,076 pass with warnings as errors (last full run, for task 3.5).
 - The root scan reports DEAD only for declarations whose code comes in later tasks (currently six: render_json, render_signature, render_class, describe_difference, propose_fixes, apply_fix_plan).
-- spec-graveyard: requirements drafted in ab97dc3. Its design and tasks wait for answers to the eight open questions.
+- spec-graveyard: requirements final (16 requirements), with design.md and tasks.md written in the commit after ab97dc3. Implementation starts at its task 1.1. Its task 3.3 needs drift-detector-core task 5.2 (`apply_fix_plan`), and its task 1.2 needs task 3.6 (wording).
 - Not started: Slices 3 to 5 (tasks 4.x to 6.x).
 
 ## Task log
@@ -44,6 +44,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 | pending | 3.5 | `# spec:` comment tags, attached to the definition below them |
 | 6024ac0 | Spec | Slice 2 spec update: plain-language differences, --show-alive, JSON message |
 | ab97dc3 | Spec | spec-graveyard requirements draft (not final) |
+| pending | Spec | spec-graveyard finalized: requirements (16), design and tasks |
 
 ## Design decisions
 
@@ -133,6 +134,15 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Put one `Implements:` line in each Interfaces block, and split blocks so that each function cites only its own requirements.
 - A test fixture containing `REQ-` must not be a top-level tagged definition in a test module, because the scanner reads test files.
 - Recursive Hypothesis strategies go straight into `@given`. Drawing them through `st.data()` or `@st.composite` makes pytest hang after the tests finish on this machine (Hypothesis 6.170).
+
+## spec-graveyard decisions (answers recorded in its requirements.md)
+
+- Fix requests need the token, an Own-origin Origin header (when present) and a Host header of 127.0.0.1 or localhost with the server's port. The Host check was added by us against DNS rebinding. Reason: a page in another tab can send cross-origin POSTs without reading the token.
+- A fix is refused (409) when the content version differs from the version the page shows. The version is a SHA-256 of file contents, so the check does not depend on modification times.
+- Polling uses file names and modification times (cheap); the fix check uses content hashes (exact). The page stops polling while its tab is hidden.
+- The static report is built by CI from the `haunted` branch and published with GitHub Pages. Pages is enabled when the repository goes public.
+- Flicker is 0.5, 1 and 2 per second, with opacity dips of 15%, 30% and 50%, eased. Nothing flashes more than three times a second (WCAG 2.3.1).
+- Playwright uses the installed Edge locally (`channel="msedge"`) and downloads Chromium only in CI. Browser support: latest Chrome, Edge and Firefox; Safari best-effort.
 
 ## Known limits (v1)
 
