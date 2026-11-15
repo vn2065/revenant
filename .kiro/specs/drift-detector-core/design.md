@@ -848,7 +848,7 @@ def describe_difference(difference: Difference) -> str: ...
 
 Markdown report.
 
-Implements: REQ-14.3, REQ-14.4, REQ-14.5
+Implements: REQ-14.3, REQ-14.4, REQ-14.5, REQ-18.3
 
 ```python
 def render_markdown(report: Report) -> str: ...

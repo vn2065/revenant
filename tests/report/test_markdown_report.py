@@ -156,7 +156,9 @@ def test_a_haunted_finding_shows_its_differences_and_both_proposals_with_notes()
 
     text = render_markdown(report_with(haunted))
 
-    assert "| parameter_default | count | 1 | 10 |" in text
+    assert "- Default changed: `count` 1 → 10" in text
+    assert "parameter_default" not in text
+    assert "| Kind |" not in text
     assert "Fix, direction `spec`, for `.kiro/specs/candy-ledger/design.md`:" in text
     assert "- Callers may still use the old name." in text
     assert "```diff\n--- a/design.md\n+++ b/design.md\n@@ -1 +1 @@\n-x = 1\n+x = 10\n```" in text
@@ -201,16 +203,17 @@ def test_ghosts_are_listed_in_their_own_section_after_the_specs() -> None:
     assert text.index("## candy-ledger") < text.index("## Ghosts") < text.index("### GHOST x")
 
 
-def test_table_cells_escape_pipes_and_line_breaks() -> None:
+def test_sentences_keep_pipes_and_arrows_as_plain_text_on_one_bullet_line() -> None:
     haunted = finding(
         "f",
         status=Status.HAUNTED,
-        differences=(Difference(kind=DifferenceKind.PARAMETER_ANNOTATION, subject="a|b", spec_value="int | None", code_value="line one\nline two"),),
+        differences=(Difference(kind=DifferenceKind.PARAMETER_ANNOTATION, subject="a|b", spec_value="int | None", code_value="str"),),
     )
 
     text = render_markdown(report_with(haunted))
 
-    assert "| parameter_annotation | a\\|b | int \\| None | line one line two |" in text
+    assert "- Parameter type changed: `a|b` int | None → str\n" in text
+    assert "| Kind |" not in text
 
 
 def test_a_diff_containing_a_fence_is_wrapped_in_a_longer_fence() -> None:

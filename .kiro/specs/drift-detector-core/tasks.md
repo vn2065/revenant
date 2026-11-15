@@ -134,7 +134,7 @@ Working rules for every task:
   - Tests in `tests/code_scanner/test_tags.py`: a comment above `def`; a comment above the first decorator; a comment between decorators and `def`; a blank line breaks the link; another comment breaks the link; `# spec:` text inside a string is ignored; a comment without `REQ-` is not a tag; both tag forms on one element link all IDs.
   - _Requirements: 3.6, 3.7, 3.8, 3.12_
 
-- [ ] 3.6 Write plain-language differences
+- [x] 3.6 Write plain-language differences
   - `report/wording.py`: `describe_difference(difference)` returns one sentence for each difference kind, using the templates in design.md (Plain-language differences). Names go in backticks, values are plain text, a missing value is `none`, and a declared value and a code value are joined with an arrow. A field's status reads `Became optional` or `Became required`, and a return annotation's sentence names no function.
   - `report/markdown_report.py`: show these sentences in place of the table of raw difference kinds.
   - Tests in `tests/report/test_wording.py`: the test loops over every `DifferenceKind`, so a new kind without a sentence fails; the example sentences in the design table (Plain-language differences) come out exactly as written; a missing value shows as `none`; the same difference gives the same sentence on every call. A Markdown test checks that a HAUNTED finding shows its sentences and no raw kind name such as `parameter_default`. A subprocess test runs `revenant scan` with stdout redirected to a file and reads the arrow back as UTF-8.

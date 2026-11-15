@@ -133,3 +133,15 @@ def test_a_ghost_tag_fails_by_default_and_is_listed_under_ghosts(candy_project) 
     assert "\n### GHOST helper\n" in result.stdout
     assert "No spec defines `REQ-7`" in result.stdout
     assert runner.invoke(app, ["scan", str(root), "--fail-on", "HAUNTED,DEAD"]).exit_code == 0
+
+
+def test_a_redirected_report_is_utf8_even_though_its_sentences_contain_an_arrow(candy_project, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=CHANGED_CODE)
+    output = tmp_path / "report.md"
+
+    with output.open("wb") as handle:
+        completed = subprocess.run([sys.executable, "-m", "revenant", "scan", str(root)], stdout=handle, stderr=subprocess.PIPE, check=False)
+
+    assert completed.returncode == 1
+    assert completed.stderr == b""
+    assert "- Default changed: `count` 1 → 10" in output.read_bytes().decode("utf-8")

@@ -11,12 +11,13 @@ from collections import defaultdict
 
 from revenant.drift.linking import requirement_sort_key
 from revenant.models import Finding, Report, ScanError, Status
+from revenant.report.wording import describe_difference
 from revenant.runtime import implements
 
 NO_REQUIREMENT = "(no requirement)"
 
 
-@implements("drift-detector-core/REQ-14.3", "drift-detector-core/REQ-14.4", "drift-detector-core/REQ-14.5")
+@implements("drift-detector-core/REQ-14.3", "drift-detector-core/REQ-14.4", "drift-detector-core/REQ-14.5", "drift-detector-core/REQ-18.3")
 def render_markdown(report: Report) -> str:
     """Return the Markdown report for `report`, ending with a newline."""
     lines = ["# Revenant report", ""]
@@ -84,11 +85,7 @@ def _finding(finding: Finding, level: int) -> list[str]:
         lines.append(f"- Code location: `{finding.code_location.file}:{finding.code_location.line}`")
     lines.append("")
     if finding.differences:
-        lines += ["| Kind | Subject | Spec | Code |", "| --- | --- | --- | --- |"]
-        for difference in finding.differences:
-            lines.append(
-                f"| {_cell(difference.kind.value)} | {_cell(difference.subject)} | {_cell(difference.spec_value)} | {_cell(difference.code_value)} |"
-            )
+        lines += [f"- {describe_difference(difference)}" for difference in finding.differences]
         lines.append("")
     for proposal in finding.fixes:
         lines += [f"Fix, direction `{proposal.direction.value}`, for `{proposal.target_file}`:", ""]
@@ -112,13 +109,6 @@ def _requirement_order(requirement: str) -> tuple[int, tuple[int, ...]]:
     if requirement == NO_REQUIREMENT:
         return (1, ())
     return (0, requirement_sort_key(requirement))
-
-
-def _cell(text: str | None) -> str:
-    """Escape a table cell: pipes are escaped and line breaks become spaces."""
-    if text is None:
-        return "(none)"
-    return text.replace("\\", "\\\\").replace("|", "\\|").replace("\r", " ").replace("\n", " ")
 
 
 def _fence(text: str) -> str:

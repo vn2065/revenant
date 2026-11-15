@@ -4,6 +4,7 @@
 Exit codes: 0 when no failing finding exists, 1 when one does, and 2 for a tool error.
 """
 
+import sys
 from pathlib import Path
 from typing import Annotated
 
@@ -40,7 +41,8 @@ def scan(
         raise typer.BadParameter("only md is available in this version; JSON arrives with task 3.9.", param_hint="--format")
     failing = _parse_fail_on(fail_on)
     report = scan_project(path).report
-    typer.echo(render_markdown(report), nl=False)
+    sys.stdout.buffer.write(render_markdown(report).encode("utf-8"))
+    sys.stdout.flush()
     if report.errors:
         for error in report.errors:
             where = f"{error.location.file}:{error.location.line}: " if error.location is not None else ""
