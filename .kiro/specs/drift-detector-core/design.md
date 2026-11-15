@@ -848,10 +848,10 @@ def describe_difference(difference: Difference) -> str: ...
 
 Markdown report.
 
-Implements: REQ-14.3, REQ-14.4, REQ-14.5, REQ-18.3
+Implements: REQ-14.3, REQ-14.4, REQ-14.5, REQ-14.6, REQ-14.7, REQ-14.8, REQ-18.3
 
 ```python
-def render_markdown(report: Report) -> str: ...
+def render_markdown(report: Report, show_alive: bool = False) -> str: ...
 ```
 
 JSON report (task 3.8).

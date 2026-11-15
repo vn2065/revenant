@@ -36,7 +36,7 @@ def test_a_matching_project_prints_the_report_and_exits_zero(candy_project) -> N
 
     assert result.exit_code == 0
     assert result.stdout.startswith("# Revenant report")
-    assert "#### ALIVE add_candy" in result.stdout
+    assert "1 ALIVE (hidden; use --show-alive)" in result.stdout
     assert result.stderr == ""
 
 
@@ -145,3 +145,23 @@ def test_a_redirected_report_is_utf8_even_though_its_sentences_contain_an_arrow(
     assert completed.returncode == 1
     assert completed.stderr == b""
     assert "- Default changed: `count` 1 → 10" in output.read_bytes().decode("utf-8")
+
+
+def test_alive_findings_are_hidden_by_default_and_listed_with_show_alive(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project()
+
+    hidden = runner.invoke(app, ["scan", str(root)])
+    shown = runner.invoke(app, ["scan", str(root), "--show-alive"])
+
+    assert hidden.exit_code == 0 and shown.exit_code == 0
+    assert "1 ALIVE (hidden; use --show-alive)" in hidden.stdout
+    assert "#### ALIVE add_candy" not in hidden.stdout
+    assert "#### ALIVE add_candy" in shown.stdout
+    assert "(hidden" not in shown.stdout
+
+
+def test_show_alive_does_not_change_the_exit_code_of_a_haunted_project(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=CHANGED_CODE)
+
+    assert runner.invoke(app, ["scan", str(root)]).exit_code == 1
+    assert runner.invoke(app, ["scan", str(root), "--show-alive"]).exit_code == 1

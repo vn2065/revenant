@@ -17,16 +17,32 @@ from revenant.runtime import implements
 NO_REQUIREMENT = "(no requirement)"
 
 
-@implements("drift-detector-core/REQ-14.3", "drift-detector-core/REQ-14.4", "drift-detector-core/REQ-14.5", "drift-detector-core/REQ-18.3")
-def render_markdown(report: Report) -> str:
-    """Return the Markdown report for `report`, ending with a newline."""
+@implements(
+    "drift-detector-core/REQ-14.3",
+    "drift-detector-core/REQ-14.4",
+    "drift-detector-core/REQ-14.5",
+    "drift-detector-core/REQ-14.6",
+    "drift-detector-core/REQ-14.7",
+    "drift-detector-core/REQ-14.8",
+    "drift-detector-core/REQ-18.3",
+)
+def render_markdown(report: Report, show_alive: bool = False) -> str:
+    """Return the Markdown report for `report`, ending with a newline.
+
+    ALIVE findings are left out unless `show_alive` is true. When any are left out, the report
+    ends with a line that says how many, so the reader knows they exist (14.6).
+    """
     lines = ["# Revenant report", ""]
     lines += _summary(report)
     if report.errors:
         lines += _errors(report.errors)
     grouped: dict[str, dict[str, list[Finding]]] = defaultdict(lambda: defaultdict(list))
+    hidden = 0
     for finding in report.findings:
         if finding.status is Status.GHOST:
+            continue
+        if finding.status is Status.ALIVE and not show_alive:
+            hidden += 1
             continue
         grouped[finding.spec or ""][_first_requirement(finding)].append(finding)
     for spec in sorted(grouped):
@@ -36,6 +52,8 @@ def render_markdown(report: Report) -> str:
             for finding in sorted(grouped[spec][requirement], key=lambda item: (item.subject, item.id)):
                 lines += _finding(finding, level=4)
     lines += _ghosts(report.findings)
+    if hidden:
+        lines += ["", f"{hidden} ALIVE (hidden; use --show-alive)"]
     return "\n".join(lines).rstrip("\n") + "\n"
 
 

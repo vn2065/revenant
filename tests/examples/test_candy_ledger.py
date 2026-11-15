@@ -23,7 +23,7 @@ def test_the_main_example_has_only_alive_findings_and_no_errors() -> None:
 
 
 def test_the_cli_exits_zero_on_the_main_example() -> None:
-    result = CliRunner().invoke(cli, ["scan", str(EXAMPLE)])
+    result = CliRunner().invoke(cli, ["scan", str(EXAMPLE), "--show-alive"])
 
     assert result.exit_code == 0
     assert "#### ALIVE eat_candy" in result.stdout

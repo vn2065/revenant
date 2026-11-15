@@ -80,7 +80,7 @@ def test_an_empty_report_says_so_in_every_section() -> None:
 
 
 def test_status_words_are_the_exact_vocabulary() -> None:
-    text = render_markdown(report_with(finding("add_candy", status=Status.ALIVE), finding("list_candy", status=Status.HAUNTED)))
+    text = render_markdown(report_with(finding("add_candy", status=Status.ALIVE), finding("list_candy", status=Status.HAUNTED)), show_alive=True)
 
     assert "#### ALIVE add_candy" in text
     assert "#### HAUNTED list_candy" in text
@@ -96,7 +96,8 @@ def test_specs_and_requirements_are_grouped_in_order_and_numbers_sort_numericall
             finding("two", ids=("REQ-2",)),
             finding("other", ids=("REQ-1",), spec="archive"),
             finding("two_one", ids=("REQ-2.1",)),
-        )
+        ),
+        show_alive=True,
     )
 
     assert headings(text) == [
@@ -117,14 +118,14 @@ def test_specs_and_requirements_are_grouped_in_order_and_numbers_sort_numericall
 
 
 def test_a_finding_with_several_requirements_appears_under_its_lowest() -> None:
-    text = render_markdown(report_with(finding("shared", ids=("REQ-10", "REQ-2.1", "REQ-2"))))
+    text = render_markdown(report_with(finding("shared", ids=("REQ-10", "REQ-2.1", "REQ-2"))), show_alive=True)
 
     assert "### REQ-2\n\n#### ALIVE shared" in text
     assert text.count("#### ALIVE shared") == 1
 
 
 def test_findings_within_a_requirement_are_sorted_by_subject() -> None:
-    text = render_markdown(report_with(finding("zeta", ids=("REQ-2",)), finding("alpha", ids=("REQ-2",))))
+    text = render_markdown(report_with(finding("zeta", ids=("REQ-2",)), finding("alpha", ids=("REQ-2",))), show_alive=True)
 
     assert text.index("#### ALIVE alpha") < text.index("#### ALIVE zeta")
 
@@ -198,7 +199,7 @@ def test_dead_and_ghost_findings_show_hints_and_never_diffs() -> None:
 def test_ghosts_are_listed_in_their_own_section_after_the_specs() -> None:
     ghost = Finding(id="ghost/x", status=Status.GHOST, severity=Severity.MEDIUM, subject="x", code_location=CODE_LOCATION, hint="hint")
 
-    text = render_markdown(report_with(finding("add_candy"), ghost))
+    text = render_markdown(report_with(finding("add_candy"), ghost), show_alive=True)
 
     assert text.index("## candy-ledger") < text.index("## Ghosts") < text.index("### GHOST x")
 
@@ -263,3 +264,61 @@ def test_function_matches_its_design_declaration_and_carries_its_design_ids(name
     assert ast.unparse(implemented.args) == ast.unparse(declared.args)
     assert ast.unparse(implemented.returns) == ast.unparse(declared.returns)  # type: ignore[arg-type]
     assert vars(render_markdown)[REQUIREMENTS_ATTRIBUTE] == tuple(f"drift-detector-core/{requirement_id}" for requirement_id in design_ids)
+
+
+# ALIVE visibility (14.6, 14.7, 14.8)
+
+HAUNTED_DEFAULT = Difference(kind=DifferenceKind.PARAMETER_DEFAULT, subject="count", spec_value="1", code_value="10")
+
+
+def test_alive_findings_are_left_out_and_counted_on_the_last_line_by_default() -> None:
+    alive = finding("add_candy", status=Status.ALIVE)
+    haunted = finding("list_candies", ids=("REQ-2.2",), status=Status.HAUNTED, differences=(HAUNTED_DEFAULT,))
+
+    text = render_markdown(report_with(alive, haunted, counts=summary(alive=1, haunted=1)))
+
+    assert "#### ALIVE add_candy" not in text
+    assert "#### HAUNTED list_candies" in text
+    assert text.rstrip("\n").split("\n")[-1] == "1 ALIVE (hidden; use --show-alive)"
+    assert "| ALIVE | 1 |" in text
+
+
+def test_no_hidden_line_is_printed_when_no_alive_finding_is_left_out() -> None:
+    haunted = finding("add_candy", status=Status.HAUNTED, differences=(HAUNTED_DEFAULT,))
+
+    text = render_markdown(report_with(haunted, counts=summary(haunted=1)))
+
+    assert "(hidden" not in text
+
+
+def test_show_alive_lists_alive_findings_in_the_usual_order_and_prints_no_hidden_line() -> None:
+    alive = finding("add_candy", ids=("REQ-2.1",), status=Status.ALIVE)
+    haunted = finding("list_candies", ids=("REQ-2.2",), status=Status.HAUNTED, differences=(HAUNTED_DEFAULT,))
+
+    text = render_markdown(report_with(alive, haunted, counts=summary(alive=1, haunted=1)), show_alive=True)
+
+    assert "#### ALIVE add_candy" in text
+    assert text.index("### REQ-2.1") < text.index("#### ALIVE add_candy") < text.index("### REQ-2.2") < text.index("#### HAUNTED list_candies")
+    assert "(hidden" not in text
+
+
+def test_a_section_with_only_alive_findings_is_left_out_unless_they_are_shown() -> None:
+    alive = finding("add_candy", ids=("REQ-2.1",), status=Status.ALIVE)
+
+    hidden = render_markdown(report_with(alive, counts=summary(alive=1)))
+    shown = render_markdown(report_with(alive, counts=summary(alive=1)), show_alive=True)
+
+    assert "## candy-ledger" not in hidden and "### REQ-2.1" not in hidden
+    assert "## candy-ledger" in shown and "### REQ-2.1" in shown
+
+
+def test_the_summary_table_is_the_same_with_and_without_show_alive() -> None:
+    alive = finding("add_candy", status=Status.ALIVE)
+    haunted = finding("list_candies", ids=("REQ-2.2",), status=Status.HAUNTED, differences=(HAUNTED_DEFAULT,))
+    report = report_with(alive, haunted, counts=summary(alive=1, haunted=1))
+
+    def table(text: str) -> list[str]:
+        return [line for line in text.splitlines() if line.startswith("| ")]
+
+    assert table(render_markdown(report)) == table(render_markdown(report, show_alive=True))
+    assert table(render_markdown(report)) == ["| Status | Count |", "| --- | --- |", "| ALIVE | 1 |", "| HAUNTED | 1 |", "| DEAD | 0 |", "| GHOST | 0 |"]

@@ -35,13 +35,14 @@ def scan(
         str,
         typer.Option("--fail-on", help="Comma-separated statuses that make the exit code 1: HAUNTED, DEAD, GHOST."),
     ] = ",".join(FAILING_STATUSES),
+    show_alive: Annotated[bool, typer.Option("--show-alive", help="List the ALIVE findings in the Markdown report too.")] = False,
 ) -> None:
     """Scan a project and report drift between its Kiro specs and its code."""
     if report_format != "md":
         raise typer.BadParameter("only md is available in this version; JSON arrives with task 3.9.", param_hint="--format")
     failing = _parse_fail_on(fail_on)
     report = scan_project(path).report
-    sys.stdout.buffer.write(render_markdown(report).encode("utf-8"))
+    sys.stdout.buffer.write(render_markdown(report, show_alive=show_alive).encode("utf-8"))
     sys.stdout.flush()
     if report.errors:
         for error in report.errors:

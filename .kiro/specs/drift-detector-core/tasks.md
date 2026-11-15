@@ -140,7 +140,7 @@ Working rules for every task:
   - Tests in `tests/report/test_wording.py`: the test loops over every `DifferenceKind`, so a new kind without a sentence fails; the example sentences in the design table (Plain-language differences) come out exactly as written; a missing value shows as `none`; the same difference gives the same sentence on every call. A Markdown test checks that a HAUNTED finding shows its sentences and no raw kind name such as `parameter_default`. A subprocess test runs `revenant scan` with stdout redirected to a file and reads the arrow back as UTF-8.
   - _Requirements: 13.2, 14.4, 18.1, 18.2, 18.3, 18.5_
 
-- [ ] 3.7 Show ALIVE findings on request
+- [x] 3.7 Show ALIVE findings on request
   - `report/markdown_report.py`: without `show_alive`, leave ALIVE findings out and end the report with `N ALIVE (hidden; use --show-alive)` when N is above 0. Leave out spec and requirement sections that have no visible finding. With `show_alive`, list ALIVE findings in the usual order and print no hidden line. The summary table is the same either way.
   - `cli.py`: add the `--show-alive` flag to `revenant scan`. It changes no exit code.
   - Tests in `tests/report/test_markdown_report.py` and `tests/test_cli.py`: the hidden line shows the right count; no hidden line when nothing is hidden; `--show-alive` lists ALIVE findings in order; the summary counts match with and without the flag; exit codes do not change with the flag.
