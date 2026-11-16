@@ -196,7 +196,7 @@ Working rules for every task:
   - Tests in `tests/fixes/test_source_patching.py`: multi-line signatures; a return annotation containing `:` inside brackets; decorators and the docstring are unchanged. Property test (Hypothesis): every line outside the patched span is identical before and after.
   - _Requirements: 11.2_
 
-- [ ] 4.3 Write unified diffs
+- [x] 4.3 Write unified diffs
   - `fixes/unified_diff.py`: `difflib.unified_diff` with `a/` and `b/` paths, three lines of context, and LF line endings.
   - Tests in `tests/fixes/test_unified_diff.py`: header paths are relative; a generated diff passes `git apply --check` in a temporary repository (skipped if git is missing).
   - _Requirements: 11.4_
