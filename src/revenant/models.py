@@ -300,6 +300,21 @@ class ScanError(BaseModel):
     location: Location | None = None
 
 
+@implements("drift-detector-core/REQ-19.1")
+class WarningKind(StrEnum):
+    UNATTACHED_COMMENT = "unattached_comment"
+
+
+@implements("drift-detector-core/REQ-19.1", "drift-detector-core/REQ-19.2")
+class ScanWarning(BaseModel):
+    model_config = MODEL_CONFIG
+
+    kind: WarningKind
+    message: str
+    location: Location
+    definition: str | None = None
+
+
 @implements("drift-detector-core/REQ-14.2", "drift-detector-core/REQ-13.8")
 class Summary(BaseModel):
     model_config = MODEL_CONFIG
@@ -321,6 +336,7 @@ class Report(BaseModel):
     summary: Summary
     findings: tuple[Finding, ...] = ()
     errors: tuple[ScanError, ...] = ()
+    warnings: tuple[ScanWarning, ...] = ()
 
 
 # Project reading.

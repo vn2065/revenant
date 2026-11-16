@@ -15,9 +15,11 @@ from revenant.models import (
     Location,
     Report,
     ScanError,
+    ScanWarning,
     Severity,
     Status,
     Summary,
+    WarningKind,
 )
 from revenant.report.markdown_report import render_markdown
 from revenant.runtime import REQUIREMENTS_ATTRIBUTE
@@ -52,8 +54,13 @@ def summary(alive: int = 0, haunted: int = 0, dead: int = 0, ghost: int = 0, unt
     return Summary(alive=alive, haunted=haunted, dead=dead, ghost=ghost, untraced=untraced, untraced_requirements=ids)
 
 
-def report_with(*findings: Finding, counts: Summary | None = None, errors: tuple[ScanError, ...] = ()) -> Report:
-    return Report(tool_version="0.1.0", summary=counts or summary(), findings=tuple(findings), errors=errors)
+def report_with(
+    *findings: Finding,
+    counts: Summary | None = None,
+    errors: tuple[ScanError, ...] = (),
+    warnings: tuple[ScanWarning, ...] = (),
+) -> Report:
+    return Report(tool_version="0.1.0", summary=counts or summary(), findings=tuple(findings), errors=errors, warnings=warnings)
 
 
 def headings(text: str) -> list[str]:
@@ -322,3 +329,55 @@ def test_the_summary_table_is_the_same_with_and_without_show_alive() -> None:
 
     assert table(render_markdown(report)) == table(render_markdown(report, show_alive=True))
     assert table(render_markdown(report)) == ["| Status | Count |", "| --- | --- |", "| ALIVE | 1 |", "| HAUNTED | 1 |", "| DEAD | 0 |", "| GHOST | 0 |"]
+
+
+# Warnings (19.4)
+
+
+def warning(line: int, message: str | None = None, definition: str | None = "helper") -> ScanWarning:
+    return ScanWarning(
+        kind=WarningKind.UNATTACHED_COMMENT,
+        message=message or f"Unattached spec comment at candy_ledger/routes.py:{line}: a blank line or other code separates it from the definition",
+        location=Location(file="candy_ledger/routes.py", line=line),
+        definition=definition,
+    )
+
+
+def test_the_warnings_section_comes_after_the_summary_and_before_the_spec_sections() -> None:
+    haunted = finding("add_candy", status=Status.HAUNTED, differences=(HAUNTED_DEFAULT,))
+
+    text = render_markdown(report_with(haunted, counts=summary(haunted=1), warnings=(warning(9),)))
+
+    assert text.index("## Summary") < text.index("## Warnings") < text.index("## candy-ledger")
+
+
+def test_the_warnings_section_comes_after_the_errors() -> None:
+    error = ScanError(kind=ErrorKind.TAG, message="Bad tag.", location=CODE_LOCATION)
+
+    text = render_markdown(report_with(errors=(error,), warnings=(warning(9),)))
+
+    assert text.index("## Errors") < text.index("## Warnings")
+
+
+def test_each_warning_is_one_bullet_with_its_message_in_report_order() -> None:
+    first = warning(9)
+    second = warning(14, message="Unattached spec comment at candy_ledger/routes.py:14: no definition follows it", definition=None)
+
+    text = render_markdown(report_with(warnings=(first, second)))
+
+    assert f"## Warnings\n\n- {first.message}\n- {second.message}\n" in text
+
+
+def test_no_warnings_section_appears_without_warnings() -> None:
+    assert "## Warnings" not in render_markdown(report_with())
+    assert "## Warnings" not in render_markdown(report_with(finding("add_candy"), counts=summary(alive=1)), show_alive=True)
+
+
+def test_warnings_leave_the_summary_table_unchanged() -> None:
+    plain = render_markdown(report_with(counts=summary(alive=1)))
+    warned = render_markdown(report_with(counts=summary(alive=1), warnings=(warning(9),)))
+
+    def table(text: str) -> list[str]:
+        return [line for line in text.splitlines() if line.startswith("| ")]
+
+    assert table(plain) == table(warned) == ["| Status | Count |", "| --- | --- |", "| ALIVE | 1 |", "| HAUNTED | 0 |", "| DEAD | 0 |", "| GHOST | 0 |"]

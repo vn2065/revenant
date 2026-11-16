@@ -15,6 +15,7 @@ from revenant.models import (
     InterfaceDeclaration,
     Pairing,
     Requirement,
+    ScanWarning,
     Severity,
     Spec,
     Status,
@@ -171,3 +172,24 @@ def _traced_requirement_finding(spec_name: str, requirement: Requirement, elemen
         hint=None,
         fixes=(),
     )
+
+
+@implements("drift-detector-core/REQ-19.3")
+def mention_unattached_comments(findings: list[Finding], warnings: list[ScanWarning]) -> list[Finding]:
+    """Return the findings, with one sentence added to the hint of each DEAD finding that a warned comment points at.
+
+    A warned comment points at a DEAD finding when the definition that follows the comment has the
+    finding's qualified name. The first such warning, in the order given, is the one named.
+    """
+    result: list[Finding] = []
+    for finding in findings:
+        match = next((warning for warning in warnings if finding.status is Status.DEAD and warning.definition == finding.subject), None)
+        if match is None or finding.hint is None:
+            result.append(finding)
+            continue
+        sentence = (
+            f" A `# spec:` comment at {match.location.file}:{match.location.line} is not attached to it: "
+            "a blank line or other code separates it from the definition."
+        )
+        result.append(finding.model_copy(update={"hint": finding.hint + sentence}))
+    return result

@@ -5,7 +5,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from revenant.drift.findings import dead_findings, finding_id, highest_severity, paired_finding, requirement_findings, severity_of
+from revenant.drift.findings import dead_findings, finding_id, highest_severity, mention_unattached_comments, paired_finding, requirement_findings, severity_of
 from revenant.drift.linking import spec_index
 from revenant.models import (
     ClassShape,
@@ -21,10 +21,12 @@ from revenant.models import (
     Parameter,
     ParameterKind,
     Requirement,
+    ScanWarning,
     Severity,
     Spec,
     SpecReference,
     Status,
+    WarningKind,
 )
 from revenant.runtime import REQUIREMENTS_ATTRIBUTE
 
@@ -156,7 +158,10 @@ def test_an_unpaired_declaration_is_not_a_paired_finding() -> None:
 # Design conformance and tags
 
 
-@pytest.mark.parametrize("name", ["severity_of", "highest_severity", "finding_id", "paired_finding", "dead_findings", "requirement_findings"])
+@pytest.mark.parametrize(
+    "name",
+    ["severity_of", "highest_severity", "finding_id", "paired_finding", "dead_findings", "requirement_findings", "mention_unattached_comments"],
+)
 def test_function_matches_its_design_declaration_and_carries_its_design_ids(name: str, design_interfaces) -> None:  # type: ignore[no-untyped-def]
     declared, design_ids = design_interfaces[name]
     implemented = next(node for node in ast.parse(FINDINGS_FILE.read_text(encoding="utf-8")).body if isinstance(node, ast.FunctionDef) and node.name == name)
@@ -167,6 +172,7 @@ def test_function_matches_its_design_declaration_and_carries_its_design_ids(name
         "paired_finding": paired_finding,
         "dead_findings": dead_findings,
         "requirement_findings": requirement_findings,
+        "mention_unattached_comments": mention_unattached_comments,
     }[name]
 
     assert ast.unparse(implemented.args) == ast.unparse(declared.args)
@@ -399,3 +405,96 @@ def test_an_empty_spec_has_no_findings_and_no_untraced_requirements() -> None:
     spec = spec_of(())
 
     assert requirement_findings(spec, [], spec_index([spec])) == ([], [])
+
+
+# Unattached comments in DEAD hints (3.8, Requirement 19.3)
+
+SENTENCE = " A `# spec:` comment at candy_ledger/routes.py:17 is not attached to it: a blank line or other code separates it from the definition."
+
+
+def unattached(definition: str | None, line: int = 17) -> ScanWarning:
+    return ScanWarning(
+        kind=WarningKind.UNATTACHED_COMMENT,
+        message=f"Unattached spec comment at candy_ledger/routes.py:{line}: a blank line or other code separates it from the definition",
+        location=Location(file="candy_ledger/routes.py", line=line),
+        definition=definition,
+    )
+
+
+def dead_add_candy() -> Finding:
+    (finding,) = dead_findings([Pairing(declaration=declaration(), element=None)])
+    return finding
+
+
+def test_the_dead_hint_gains_one_sentence_that_names_the_comment() -> None:
+    finding = dead_add_candy()
+
+    (updated,) = mention_unattached_comments([finding], [unattached("add_candy")])
+
+    assert updated.hint == finding.hint + SENTENCE
+
+
+def test_the_hint_stays_one_line_and_no_other_field_changes() -> None:
+    finding = dead_add_candy()
+
+    (updated,) = mention_unattached_comments([finding], [unattached("add_candy")])
+
+    assert updated.hint is not None and "\n" not in updated.hint
+    assert updated.model_dump(exclude={"hint"}) == finding.model_dump(exclude={"hint"})
+
+
+def test_a_dead_finding_is_unchanged_when_no_warning_names_its_definition() -> None:
+    finding = dead_add_candy()
+
+    assert mention_unattached_comments([finding], [unattached("CandyLedger"), unattached(None, line=30)]) == [finding]
+    assert mention_unattached_comments([finding], []) == [finding]
+
+
+def test_the_first_warning_in_the_order_given_is_the_one_named() -> None:
+    finding = dead_add_candy()
+
+    (updated,) = mention_unattached_comments([finding], [unattached("add_candy", line=17), unattached("add_candy", line=30)])
+
+    assert updated.hint == finding.hint + SENTENCE
+
+
+def test_a_dead_method_is_matched_by_its_qualified_name() -> None:
+    findings = dead_findings(
+        [
+            Pairing(declaration=class_declaration("add"), element=class_element()),
+            Pairing(declaration=method_declaration("add"), element=None),
+        ]
+    )
+
+    (updated,) = mention_unattached_comments(findings, [unattached("CandyLedger.add")])
+    (unchanged,) = mention_unattached_comments(findings, [unattached("add")])
+
+    assert updated.hint == findings[0].hint + SENTENCE
+    assert unchanged == findings[0]
+
+
+@pytest.mark.parametrize("status", [Status.ALIVE, Status.HAUNTED, Status.GHOST])
+def test_findings_that_are_not_dead_are_never_changed(status: Status) -> None:
+    finding = Finding(
+        id="candy-ledger/REQ-2.1/add_candy",
+        status=status,
+        severity=Severity.NONE if status is Status.ALIVE else Severity.LOW,
+        spec="candy-ledger" if status is not Status.GHOST else None,
+        requirement_ids=("REQ-2.1",),
+        subject="add_candy",
+        code_location=Location(file="candy_ledger/routes.py", line=18),
+        hint=None if status is Status.ALIVE else "A hint.",
+    )
+
+    assert mention_unattached_comments([finding], [unattached("add_candy")]) == [finding]
+
+
+def test_findings_keep_their_order_and_only_the_matching_dead_finding_changes() -> None:
+    add_candy = dead_add_candy()
+    list_candies = dead_findings([Pairing(declaration=declaration(name="list_candies", line=60), element=None)])[0]
+
+    updated = mention_unattached_comments([list_candies, add_candy], [unattached("add_candy")])
+
+    assert updated[0] == list_candies
+    assert updated[1].subject == "add_candy"
+    assert updated[1].hint == add_candy.hint + SENTENCE

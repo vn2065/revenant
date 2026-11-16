@@ -35,12 +35,14 @@ from revenant.models import (
     Requirement,
     ScanError,
     ScanResult,
+    ScanWarning,
     Severity,
     SourceFile,
     Spec,
     SpecReference,
     Status,
     Summary,
+    WarningKind,
 )
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
@@ -97,7 +99,7 @@ MODULE_CLASSES = module_classes()
 
 
 def test_design_declares_every_model_and_enum() -> None:
-    assert len(DESIGN_CLASSES) == 29
+    assert len(DESIGN_CLASSES) == 31
     assert set(MODULE_CLASSES) == set(DESIGN_CLASSES)
 
 
@@ -364,11 +366,18 @@ FINDING = Finding(
     hint="A hint.",
     fixes=(PROPOSAL,),
 )
+WARNING = ScanWarning(
+    kind=WarningKind.UNATTACHED_COMMENT,
+    message="Unattached spec comment at candy_ledger/routes.py:18: a blank line or other code separates it from the definition",
+    location=LOCATION,
+    definition="add_candy",
+)
 REPORT = Report(
     tool_version="0.1.0",
     summary=Summary(alive=3, haunted=1, untraced=1, untraced_requirements=("candy-ledger/REQ-5",)),
     findings=(FINDING,),
     errors=(ScanError(kind=ErrorKind.TAG, message="Malformed ID.", location=LOCATION),),
+    warnings=(WARNING,),
 )
 PLAN = FixPlan(proposal=PROPOSAL, patched_text="text\n", base_sha256="0" * 64)
 
@@ -395,6 +404,7 @@ SAMPLES: dict[type[BaseModel], BaseModel] = {
     FixProposal: PROPOSAL,
     Finding: FINDING,
     ScanError: REPORT.errors[0],
+    ScanWarning: WARNING,
     Summary: REPORT.summary,
     Report: REPORT,
     SourceFile: SourceFile(path="candy_ledger/routes.py", text="x = 1\n", newline="\r\n", has_bom=True),
@@ -476,6 +486,13 @@ findings = st.builds(
         2,
     ),
 )
+scan_warnings = st.builds(
+    ScanWarning,
+    kind=st.sampled_from(WarningKind),
+    message=st.text(max_size=80),
+    location=locations,
+    definition=optional_text,
+)
 reports = st.builds(
     Report,
     schema_version=st.just("1"),
@@ -491,6 +508,7 @@ reports = st.builds(
     ),
     findings=tuples_of(findings, 4),
     errors=tuples_of(st.builds(ScanError, kind=st.sampled_from(ErrorKind), message=st.text(max_size=80), location=st.none() | locations), 3),
+    warnings=tuples_of(scan_warnings, 3),
 )
 declarations = st.builds(
     InterfaceDeclaration,

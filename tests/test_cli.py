@@ -165,3 +165,40 @@ def test_show_alive_does_not_change_the_exit_code_of_a_haunted_project(candy_pro
 
     assert runner.invoke(app, ["scan", str(root)]).exit_code == 1
     assert runner.invoke(app, ["scan", str(root), "--show-alive"]).exit_code == 1
+
+
+# Warnings (19.5)
+
+WARNED_CODE = (
+    'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\ndef add_candy(name: str, count: int = 1) -> None:\n    pass\n\n\n'
+    "# spec: REQ-2.1\n\ndef helper() -> None:\n    pass\n"
+)
+
+
+def test_an_unattached_comment_is_listed_as_a_warning_and_the_exit_code_stays_zero(candy_project) -> None:  # type: ignore[no-untyped-def]
+    result = runner.invoke(app, ["scan", str(candy_project(code=WARNED_CODE))])
+
+    assert result.exit_code == 0
+    assert "## Warnings" in result.stdout
+    assert "- Unattached spec comment at candy_ledger/routes.py:9: a blank line or other code separates it from the definition" in result.stdout
+    assert result.stderr == ""
+
+
+def test_a_warning_does_not_change_the_exit_code_of_a_drifting_project(candy_project) -> None:  # type: ignore[no-untyped-def]
+    drifting = CHANGED_CODE + "\n# spec: REQ-2.1\n\ndef helper() -> None:\n    pass\n"
+
+    result = runner.invoke(app, ["scan", str(candy_project(code=drifting))])
+
+    assert result.exit_code == 1
+    assert "#### HAUNTED add_candy" in result.stdout
+    assert "## Warnings" in result.stdout
+
+
+def test_a_tool_error_still_lists_the_warnings_and_exits_two(candy_project) -> None:  # type: ignore[no-untyped-def]
+    broken_design = "## Interfaces\n\nImplements: REQ-2.1\n\n```python\ndef add_candy(:\n```\n"
+
+    result = runner.invoke(app, ["scan", str(candy_project(code=WARNED_CODE, design=broken_design))])
+
+    assert result.exit_code == 2
+    assert result.stdout.index("## Errors") < result.stdout.index("## Warnings")
+    assert "- Unattached spec comment at candy_ledger/routes.py:9" in result.stdout

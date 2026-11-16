@@ -146,7 +146,7 @@ Working rules for every task:
   - Tests in `tests/report/test_markdown_report.py` and `tests/test_cli.py`: the hidden line shows the right count; no hidden line when nothing is hidden; `--show-alive` lists ALIVE findings in order; the summary counts match with and without the flag; exit codes do not change with the flag.
   - _Requirements: 13.9, 14.6, 14.7, 14.8_
 
-- [ ] 3.8 Warnings for unattached spec comments
+- [x] 3.8 Warnings for unattached spec comments
   - `models.py`: `WarningKind` and `ScanWarning` (kind, message, location, and the qualified name of the definition that follows the comment, or none); `Report.warnings`, empty by default. The design declarations for these classes and for the two functions below are added in this task, together with the code.
   - `code_scanner/source_scanner.py`: `unattached_comment_warnings` reports each `# spec:` comment that names a `REQ-` ID and that no definition attaches to, with the messages of Requirement 19.2.
   - `drift/findings.py`: `mention_unattached_comments` adds the sentence of Requirement 19.3 to the hint of a DEAD finding whose qualified name matches the definition that follows a warned comment. The hint stays one line.

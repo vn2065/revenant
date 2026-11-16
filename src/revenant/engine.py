@@ -12,11 +12,11 @@ UNTRACED. Findings are sorted by spec, requirement number, name and place.
 from pathlib import Path
 
 from revenant import __version__
-from revenant.code_scanner.source_scanner import scan_source
-from revenant.drift.findings import dead_findings, paired_finding, requirement_findings
+from revenant.code_scanner.source_scanner import scan_source, unattached_comment_warnings
+from revenant.drift.findings import dead_findings, mention_unattached_comments, paired_finding, requirement_findings
 from revenant.drift.linking import ambiguous_reference_errors, ghost_findings, requirement_sort_key, spec_index
 from revenant.drift.pairing import pair_declarations
-from revenant.models import Direction, Finding, FixPlan, Report, ScanError, ScanResult, Status, Summary
+from revenant.models import Direction, Finding, FixPlan, Report, ScanError, ScanResult, ScanWarning, Status, Summary
 from revenant.project import discover_python_files, read_source_file
 from revenant.runtime import implements
 from revenant.spec_parser.spec_loader import load_specs
@@ -34,6 +34,7 @@ def scan_project(project_root: Path) -> ScanResult:
     specs, spec_errors = load_specs(project_root)
     errors: list[ScanError] = list(spec_errors)
     elements = []
+    warnings: list[ScanWarning] = []
     for relative_path in discover_python_files(project_root):
         source = read_source_file(project_root, relative_path)
         if isinstance(source, ScanError):
@@ -44,10 +45,17 @@ def scan_project(project_root: Path) -> ScanResult:
         found, scan_errors = scan_source(source)
         elements.extend(found)
         errors.extend(scan_errors)
+        warnings.extend(unattached_comment_warnings(source))
     index = spec_index(specs)
     errors.extend(ambiguous_reference_errors(elements, index))
     if errors:
-        report = Report(tool_version=__version__, summary=Summary(), findings=(), errors=tuple(sorted(errors, key=_error_order)))
+        report = Report(
+            tool_version=__version__,
+            summary=Summary(),
+            findings=(),
+            errors=tuple(sorted(errors, key=_error_order)),
+            warnings=tuple(sorted(warnings, key=_warning_order)),
+        )
         return ScanResult(report=report)
 
     findings: list[Finding] = []
@@ -60,6 +68,7 @@ def scan_project(project_root: Path) -> ScanResult:
         findings.extend(traced)
         untraced.extend(spec_untraced)
     findings.extend(ghost_findings(elements, index))
+    findings = mention_unattached_comments(findings, sorted(warnings, key=_warning_order))
     findings.sort(key=_finding_order)
     summary = Summary(
         alive=_count(findings, Status.ALIVE),
@@ -69,7 +78,14 @@ def scan_project(project_root: Path) -> ScanResult:
         untraced=len(untraced),
         untraced_requirements=tuple(untraced),
     )
-    return ScanResult(report=Report(tool_version=__version__, summary=summary, findings=tuple(findings)))
+    return ScanResult(
+        report=Report(
+            tool_version=__version__,
+            summary=summary,
+            findings=tuple(findings),
+            warnings=tuple(sorted(warnings, key=_warning_order)),
+        )
+    )
 
 
 @implements("drift-detector-core/REQ-12.2", "drift-detector-core/REQ-12.5")
@@ -101,3 +117,7 @@ def _finding_order(finding: Finding) -> tuple[str, tuple[int, ...], str, str, in
 def _error_order(error: ScanError) -> tuple[str, int, str, str]:
     location = error.location
     return (location.file if location is not None else "", location.line if location is not None else 0, error.kind.value, error.message)
+
+
+def _warning_order(warning: ScanWarning) -> tuple[str, int]:
+    return (warning.location.file, warning.location.line)

@@ -171,6 +171,12 @@ def attached_comment_tag(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Clas
     decorator. Only decorator lines may come between it and the definition, so a blank line,
     another comment or code breaks the link (3.7).
     """
+    line = attached_comment_line(node, comments)
+    return None if line is None else comments[line]
+
+
+def attached_comment_line(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef, comments: dict[int, CommentTag]) -> int | None:
+    """Return the line of the `# spec:` comment that the definition carries, or None when it carries none."""
     decorator_lines: set[int] = set()
     for decorator in node.decorator_list:
         decorator_lines.update(range(decorator.lineno, decorator.end_lineno + 1))
@@ -178,9 +184,9 @@ def attached_comment_tag(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Clas
     line = node.lineno - 1
     while line in decorator_lines:
         line -= 1
-    if line not in (node.lineno - 1, first_line - 1):
+    if line not in (node.lineno - 1, first_line - 1) or line not in comments:
         return None
-    return comments.get(line)
+    return line
 
 
 @implements("drift-detector-core/REQ-3.8")

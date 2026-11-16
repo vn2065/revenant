@@ -10,7 +10,7 @@ import re
 from collections import defaultdict
 
 from revenant.drift.linking import requirement_sort_key
-from revenant.models import Finding, Report, ScanError, Status
+from revenant.models import Finding, Report, ScanError, ScanWarning, Status
 from revenant.report.wording import describe_difference
 from revenant.runtime import implements
 
@@ -25,6 +25,7 @@ NO_REQUIREMENT = "(no requirement)"
     "drift-detector-core/REQ-14.7",
     "drift-detector-core/REQ-14.8",
     "drift-detector-core/REQ-18.3",
+    "drift-detector-core/REQ-19.4",
 )
 def render_markdown(report: Report, show_alive: bool = False) -> str:
     """Return the Markdown report for `report`, ending with a newline.
@@ -36,6 +37,8 @@ def render_markdown(report: Report, show_alive: bool = False) -> str:
     lines += _summary(report)
     if report.errors:
         lines += _errors(report.errors)
+    if report.warnings:
+        lines += _warnings(report.warnings)
     grouped: dict[str, dict[str, list[Finding]]] = defaultdict(lambda: defaultdict(list))
     hidden = 0
     for finding in report.findings:
@@ -133,3 +136,8 @@ def _fence(text: str) -> str:
     """Return a code fence longer than any run of backticks in `text`, so the diff cannot close it."""
     longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
     return "`" * max(3, longest + 1)
+
+
+def _warnings(warnings: tuple[ScanWarning, ...]) -> list[str]:
+    """List the warnings after the errors, one bullet each (Requirement 19.4). They change no finding."""
+    return ["## Warnings", "", *[f"- {warning.message}" for warning in warnings], ""]

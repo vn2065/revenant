@@ -211,3 +211,78 @@ def test_a_comment_tag_pairs_a_declaration_like_a_decorator_does(candy_project) 
 
     assert [(finding.status, finding.id) for finding in result.report.findings] == [(Status.ALIVE, "candy-ledger/REQ-2.1/add_candy")]
     assert result.report.summary.untraced == 0
+
+
+# Unattached spec comments (3.8, Requirement 19)
+
+# The comment on line 9 is followed by a blank line, so it does not attach to `helper`.
+WARNED_HELPER_CODE = (
+    "from revenant.runtime import implements\n"
+    "\n"
+    "\n"
+    '@implements("REQ-2.1")\n'
+    "def add_candy(name: str, count: int = 1) -> None:\n"
+    "    pass\n"
+    "\n"
+    "\n"
+    "# spec: REQ-2.1\n"
+    "\n"
+    "def helper() -> None:\n"
+    "    pass\n"
+)
+
+
+def test_a_warned_comment_changes_neither_the_findings_nor_the_summary(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=WARNED_HELPER_CODE)
+    warned = scan_project(root)
+    (root / "candy_ledger" / "routes.py").write_text(WARNED_HELPER_CODE.replace("# spec: REQ-2.1\n", ""), encoding="utf-8")
+    plain = scan_project(root)
+
+    assert plain.report.warnings == ()
+    assert warned.report.findings == plain.report.findings
+    assert warned.report.summary == plain.report.summary
+    assert [(warning.location.line, warning.definition) for warning in warned.report.warnings] == [(9, "helper")]
+
+
+def test_a_dead_declaration_whose_definition_follows_a_warned_comment_names_the_comment(candy_project) -> None:  # type: ignore[no-untyped-def]
+    design = (
+        "# Design Document\n\n## Interfaces\n\nImplements: REQ-2.1\n\n```python\ndef add_candy(name: str, count: int = 1) -> None: ...\n```\n\n"
+        "Implements: REQ-2.1\n\n```python\ndef helper() -> None: ...\n```\n"
+    )
+
+    result = scan_project(candy_project(code=WARNED_HELPER_CODE, design=design))
+
+    (dead,) = [finding for finding in result.report.findings if finding.status is Status.DEAD]
+    assert dead.subject == "helper"
+    assert dead.hint is not None
+    assert dead.hint.endswith(" A `# spec:` comment at candy_ledger/routes.py:9 is not attached to it: a blank line or other code separates it from the definition.")
+    assert "\n" not in dead.hint
+
+
+def test_warnings_do_not_change_the_errors_or_the_absence_of_findings(candy_project) -> None:  # type: ignore[no-untyped-def]
+    # The file must keep a REQ- tag in both versions, or the pre-filter would skip it.
+    tag_error_code = (
+        'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\ndef add_candy(name: str, count: int = 1) -> None:\n    pass\n\n\n'
+        "@implements(name_from_variable)\ndef broken() -> None:\n    pass\n"
+    )
+    root = candy_project(code=tag_error_code + "# spec: REQ-2.1\n\ndef helper() -> None:\n    pass\n")
+    with_comment = scan_project(root).report
+    (root / "candy_ledger" / "routes.py").write_text(tag_error_code, encoding="utf-8")
+    without_comment = scan_project(root).report
+
+    assert [error.kind for error in with_comment.errors] == [ErrorKind.TAG]
+    assert with_comment.errors == without_comment.errors
+    assert with_comment.findings == ()
+    assert [warning.location.line for warning in with_comment.warnings] == [12]
+
+
+def test_warnings_are_sorted_by_file_and_then_line(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=WARNED_HELPER_CODE)
+    (root / "candy_ledger" / "models.py").write_text("# spec: REQ-2.1\n\nclass Kept: ...\n", encoding="utf-8")
+
+    result = scan_project(root)
+
+    assert [(warning.location.file, warning.location.line) for warning in result.report.warnings] == [
+        ("candy_ledger/models.py", 1),
+        ("candy_ledger/routes.py", 9),
+    ]

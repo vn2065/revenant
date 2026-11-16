@@ -527,6 +527,26 @@ class Report(BaseModel):
     summary: Summary
     findings: tuple[Finding, ...] = ()
     errors: tuple[ScanError, ...] = ()
+    warnings: tuple[ScanWarning, ...] = ()
+```
+
+Unattached spec comment warnings (task 3.8).
+
+Implements: REQ-19.1
+
+```python
+class WarningKind(StrEnum):
+    UNATTACHED_COMMENT = "unattached_comment"
+```
+
+Implements: REQ-19.1, REQ-19.2
+
+```python
+class ScanWarning(BaseModel):
+    kind: WarningKind
+    message: str
+    location: Location
+    definition: str | None = None
 ```
 
 Runtime tag.
@@ -607,6 +627,14 @@ Implements: REQ-4.3, REQ-4.4, REQ-4.6
 
 ```python
 def scan_source(source: SourceFile) -> tuple[list[CodeElement], list[ScanError]]: ...
+```
+
+Unattached spec comment warnings (task 3.8).
+
+Implements: REQ-19.1, REQ-19.2
+
+```python
+def unattached_comment_warnings(source: SourceFile) -> list[ScanWarning]: ...
 ```
 
 Decorator tags.
@@ -821,6 +849,14 @@ Implements: REQ-8.3, REQ-8.4, REQ-10.1
 def requirement_findings(spec: Spec, elements: list[CodeElement], index: dict[str, frozenset[str]]) -> tuple[list[Finding], list[str]]: ...
 ```
 
+Unattached comments in DEAD hints (task 3.8).
+
+Implements: REQ-19.3
+
+```python
+def mention_unattached_comments(findings: list[Finding], warnings: list[ScanWarning]) -> list[Finding]: ...
+```
+
 Fixes.
 
 Implements: REQ-11.1, REQ-11.2, REQ-12.3, REQ-12.4
@@ -848,7 +884,7 @@ def describe_difference(difference: Difference) -> str: ...
 
 Markdown report.
 
-Implements: REQ-14.3, REQ-14.4, REQ-14.5, REQ-14.6, REQ-14.7, REQ-14.8, REQ-18.3
+Implements: REQ-14.3, REQ-14.4, REQ-14.5, REQ-14.6, REQ-14.7, REQ-14.8, REQ-18.3, REQ-19.4
 
 ```python
 def render_markdown(report: Report, show_alive: bool = False) -> str: ...

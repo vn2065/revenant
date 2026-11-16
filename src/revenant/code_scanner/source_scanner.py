@@ -14,8 +14,8 @@ Definitions nested in functions or classes, and definitions inside module-level 
 import ast
 
 from revenant.code_scanner.declarations import extract_class, extract_signature, parse_python
-from revenant.code_scanner.tags import DefinitionTags, definition_tags, read_comment_tags, read_implements_imports
-from revenant.models import ClassShape, CodeElement, ErrorKind, FunctionSignature, Location, ScanError, SourceFile
+from revenant.code_scanner.tags import DefinitionTags, attached_comment_line, definition_tags, read_comment_tags, read_implements_imports
+from revenant.models import ClassShape, CodeElement, ErrorKind, FunctionSignature, Location, ScanError, ScanWarning, SourceFile, WarningKind
 from revenant.runtime import implements
 
 _FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -88,3 +88,52 @@ def _element(
 
 def _line_of(error: ScanError) -> int:
     return error.location.line if error.location is not None else 0
+
+
+@implements("drift-detector-core/REQ-19.1", "drift-detector-core/REQ-19.2")
+def unattached_comment_warnings(source: SourceFile) -> list[ScanWarning]:
+    """Return a warning for each `# spec:` comment that names a `REQ-` ID and that no definition attaches to.
+
+    The warning names the definition that follows the comment in the file, so that the DEAD hint
+    of that definition can point at the comment (19.3). A file that is not valid Python gives no
+    warnings, because its syntax error is already reported.
+    """
+    try:
+        module = parse_python(source.text)
+    except SyntaxError:
+        return []
+    comments = read_comment_tags(source.text, source.path)
+    if not comments:
+        return []
+    definitions = [node for node in ast.walk(module) if isinstance(node, _DEFINITIONS)]
+    attached = {attached_comment_line(node, comments) for node in definitions}
+    ordered = sorted(definitions, key=lambda node: node.lineno)
+    names = _element_names(module)
+    warnings: list[ScanWarning] = []
+    for line in sorted(comments):
+        if line in attached:
+            continue
+        following = next((node for node in ordered if node.lineno > line), None)
+        if following is None:
+            message = f"Unattached spec comment at {source.path}:{line}: no definition follows it"
+            definition = None
+        else:
+            message = f"Unattached spec comment at {source.path}:{line}: a blank line or other code separates it from the definition"
+            definition = names.get(following)
+        warnings.append(
+            ScanWarning(kind=WarningKind.UNATTACHED_COMMENT, message=message, location=Location(file=source.path, line=line), definition=definition)
+        )
+    return warnings
+
+
+def _element_names(module: ast.Module) -> dict[ast.AST, str]:
+    """Name each module-level definition, and each method of a top-level class, as its element is named."""
+    names: dict[ast.AST, str] = {}
+    for node in module.body:
+        if isinstance(node, _DEFINITIONS):
+            names[node] = node.name
+        if isinstance(node, ast.ClassDef):
+            for statement in node.body:
+                if isinstance(statement, _FUNCTIONS):
+                    names[statement] = f"{node.name}.{statement.name}"
+    return names

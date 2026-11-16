@@ -8,9 +8,9 @@ This file is the project memory. Update it in the same commit as each task: add 
 ## Current status
 
 - Slice 1 is done (tasks 1.1 to 1.14). Task 2, the save hook, is done. Its trigger is not yet verified (see Next).
-- Slice 2: tasks 3.1 to 3.7 are done. The Slice 2 spec update is committed as 6024ac0, and its amendment (Requirement 19, wording changes) as 11764b0. Next is task 3.8.
-- Tests: 1,128 pass with warnings as errors (last full run, for task 3.7).
-- The root scan reports DEAD only for declarations whose code comes in later tasks (currently six: render_json, render_signature, render_class, describe_difference, propose_fixes, apply_fix_plan).
+- Slice 2: tasks 3.1 to 3.8 are done. The Slice 2 spec update is committed as 6024ac0, and its amendment (Requirement 19, wording changes) as 11764b0. Next is task 3.9.
+- Tests: 1,179 pass with warnings as errors (last full run, for task 3.8).
+- The root scan reports DEAD only for declarations whose code comes in later tasks (currently thirteen: render_json, render_signature, render_class, propose_fixes and apply_fix_plan from drift-detector-core, and eight spec-graveyard declarations that have no code yet). Its warnings list is empty.
 - Slice 2 has been renumbered: 3.6 wording, 3.7 `--show-alive`, 3.8 warnings (new), 3.9 JSON, 3.10 candy comment tags, 3.11 demo.
 - spec-graveyard: requirements final (16 requirements), with design.md and tasks.md written in f3685a2. Implementation starts at its task 1.1. Its task 3.3 needs drift-detector-core task 5.2 (`apply_fix_plan`), and its task 1.2 needs task 3.6 (wording).
 - Not started: Slices 3 to 5 (tasks 4.x to 6.x).
@@ -44,10 +44,12 @@ This file is the project memory. Update it in the same commit as each task: add 
 | 038b6c8 | 3.4 | GHOST findings for references that no spec defines |
 | 23a32e2 | 3.5 | `# spec:` comment tags, attached to the definition below them |
 | 1aaec39 | 3.6 | Plain-language sentences in the Markdown report; the report written as UTF-8 bytes |
-| pending | 3.7 | `--show-alive`: ALIVE findings hidden by default, with a count line at the end |
+| 1b85200 | 3.7 | `--show-alive`: ALIVE findings hidden by default, with a count line at the end |
+| pending | 3.8 | Warnings for unattached `# spec:` comments: a Markdown Warnings section, and a sentence in the DEAD hint of the definition after the comment |
 | 6024ac0 | Spec | Slice 2 spec update: plain-language differences, --show-alive, JSON message |
 | ab97dc3 | Spec | spec-graveyard requirements draft (not final) |
-| pending | Spec | spec-graveyard finalized: requirements (16), design and tasks |
+| f3685a2 | Spec | spec-graveyard finalized: requirements (16), design and tasks |
+| 11764b0 | Spec | drift-detector-core Requirement 19 (unattached comment warnings) and the wording amendment |
 
 ## Design decisions
 
@@ -76,7 +78,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 - A tag naming `REQ-N` covers `REQ-N` and every `REQ-N.M`, both for pairing and for tracing. `REQ-N.M` does not cover `REQ-N` when pairing, but it still traces `REQ-N`.
 - Tag reading recognises `from revenant.runtime import implements [as x]`, `import *`, `import revenant.runtime [as x]` and `from revenant import runtime [as x]`. Not recognised: relative imports, `import revenant` followed by `revenant.runtime.implements(...)`, and a local function of the same name. Bare `@implements`, calls with no IDs, keyword arguments and non-literal arguments are `tag` errors. Repeated IDs are dropped, and the first occurrence is kept.
 - Requirement-level tags on code: an element tagged `REQ-2` pairs with a lone declaration linked to `REQ-2.1`. An element tagged `REQ-2.1` does not pair with a declaration linked only to `REQ-2`.
-- Comment tags (task 3.5). A `# spec:` comment is a tag only when it stands alone on its line and names a `REQ-` ID. It attaches to the definition in one of two places: directly above the `def` or `class` line (below any decorators), or directly above the first decorator, with only decorator lines between. A comment between two decorators does not attach (3.6, 3.7). A blank line, another comment or code breaks the link. Comment IDs are checked like decorator arguments, and a malformed one is a `tag` error at the comment's line. A comment that attaches to nothing is ignored, even if malformed, because it is not a tag.
+- Comment tags (task 3.5). A `# spec:` comment is a tag only when it stands alone on its line and names a `REQ-` ID. It attaches to the definition in one of two places: directly above the `def` or `class` line (below any decorators), or directly above the first decorator, with only decorator lines between. A comment between two decorators does not attach (3.6, 3.7). A blank line, another comment or code breaks the link. Comment IDs are checked like decorator arguments, and a malformed one is a `tag` error at the comment's line. A comment that attaches to nothing is a warning when it names `REQ-`, even if malformed (Requirement 19, task 3.8). Otherwise it is ignored.
 - `DecoratorTags` was renamed `DefinitionTags`, since a definition's tags now come from both forms. `definition_tags` merges them: IDs in source order, repeated IDs kept once at their first occurrence, all errors kept.
 - `runtime.implements` is tagged by the `# spec:` comment written in task 1.3. The scanner has read that comment since task 3.5, so the root scan shows `implements` ALIVE.
 
@@ -116,14 +118,16 @@ This file is the project memory. Update it in the same commit as each task: add 
 ### Reports and CLI
 
 - Markdown: a summary table (ALIVE, HAUNTED, DEAD, GHOST), then UNTRACED with its IDs, an Errors section when errors exist, sections per spec and requirement, and a final `## Ghosts` section. Diff fences are longer than any backtick run inside them, and table cells escape pipes.
-- Warnings (decided by the user): unattached `# spec:` comments are warnings in a Markdown Warnings section and a JSON `warnings` list. A warning never changes the findings or the exit code. The DEAD hint names a warned comment when the definition after it has the DEAD name. The no-definition message is our addition. Reason: a misplaced tag used to fail silently.
+- Warnings (decided by the user): unattached `# spec:` comments are warnings in a Markdown Warnings section and, from task 3.9, a JSON `warnings` list. A warning never changes the findings or the exit code. The DEAD hint names a warned comment when the definition after it has the DEAD name. Reason: a misplaced tag used to fail silently. Both messages are the ones Requirement 19.2 gives.
+- Task 3.8 (implemented): `unattached_comment_warnings` warns for each standalone `# spec:` comment that names `REQ-`, even a malformed one, when no definition attaches to it. `definition` is the element name of the definition after the comment (`Class.method` for a method). It is none for a nested definition and when no definition follows. The DEAD sentence names the first warning in (file, line) order. Warnings come back with the errors when errors exist. `attached_comment_line` in tags.py is the one attachment rule for tags and warnings, so the two cannot disagree.
+- A `# spec:` comment at the end of a code line is not a tag (3.5), so it gets no warning either. Requirement 19.1 may cover it, but its message would need new wording. Open question, see Open questions.
 - Wording (decided by the user): "Became optional" and "Became required" replace "Required status changed". A return annotation's sentence names no function, because its difference's subject is `return`.
 - Task 3.6 (implemented): `report/wording.py` holds the one sentence per kind. The Markdown report lists sentences as bullets in place of the difference table, and `_cell` is gone. The CLI writes the Markdown as UTF-8 bytes to standard output, because a redirected Windows run could not encode the arrow with the locale code page. A subprocess test with stdout redirected to a file covers it.
 - Plain-language sentences come from `report/wording.py`, one per difference kind (the table is in design.md). Names are in backticks, values are plain text, a missing value is `none`, and a declared value and a code value are joined with an arrow.
 - JSON keeps the raw `kind` and adds `message` right after it. The renderer adds `message`, not the model, so `models.py` does not import `report/wording.py` and no import cycle forms.
 - Markdown hides ALIVE findings by default. When any are hidden, the report ends with `N ALIVE (hidden; use --show-alive)`. `--show-alive` lists them. The summary table always shows every count.
 - Output is written as UTF-8 bytes whatever the console code page. Some Windows code pages cannot encode the arrow, so a redirected run could otherwise crash.
-- Exit codes: 0 when no finding has a failing status; 1 when one does (HAUNTED, DEAD and GHOST by default, or the `--fail-on` list); 2 for a tool error, including an unparseable spec and `--format json` before task 3.8.
+- Exit codes: 0 when no finding has a failing status; 1 when one does (HAUNTED, DEAD and GHOST by default, or the `--fail-on` list); 2 for a tool error, including an unparseable spec and `--format json` before task 3.9.
 - `--fail-on` is case-insensitive. Unknown or empty values are usage errors (exit 2). Errors go to stderr and into the Markdown report. A scan never writes files.
 - `fix` gets a `--path` option, which the design adds, so tests and the demo can target `examples/candy_ledger` from the repository root.
 
@@ -158,8 +162,9 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Only module-body definitions are scanned as elements.
 - `import revenant` followed by `revenant.runtime.implements(...)`, and relative imports, are not tags.
 - Type parameters (`def f[T]`) are not part of a signature.
-- `--format json` arrives in task 3.8.
-- A `# spec:` comment that attaches to no definition is a warning (Requirement 19, task 3.8), not a tag. Only attached comments are tags. Until task 3.8 lands, such a comment is silent.
+- `--format json` arrives in task 3.9.
+- A `# spec:` comment that names `REQ-` but attaches to no definition is a warning (Requirement 19), not a tag. A `# spec:` comment at the end of a code line is neither a tag nor a warning, so `def add_candy():  # spec: REQ-2.1` is silent.
+- A `# spec:` comment directly above a definition nested in a function or class attaches to it, so it gets no warning. Nested definitions are not elements, so the comment has no effect.
 - Two GHOST findings for the same reference on two same-named elements in one file share an ID, because the ID has no line number. Duplicate names in one module are rare.
 
 ## Example project (examples/candy_ledger)
@@ -183,7 +188,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 ## Next
 
-1. Slice 2, in order: 3.8 warnings for unattached spec comments; 3.9 JSON with `message` and warnings; 3.10 candy_ledger comment tags; 3.11 demo.
+1. Slice 2, in order: 3.9 JSON with `message` and warnings; 3.10 candy_ledger comment tags; 3.11 demo.
 2. Slice 3 (4.1 to 4.7), Slice 4 (5.1 to 5.4), Slice 5 (6.1 to 6.5).
 3. At the next session start, save a `.py` file and check that the save hook shows the summary. If it does not, switch the hook to an agent action.
 4. spec-graveyard: once the eight open questions are answered, write its design and tasks, and add the dependency lines to tech.md.
@@ -192,3 +197,4 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 - spec-graveyard: the eight questions in `.kiro/specs/spec-graveyard/requirements.md`.
 - Save hook: whether the trigger fires (Next, item 3).
+- Trailing `# spec:` comments (after code on the same line) are silent. Should Requirement 19 warn about them? If so, they need a message of their own, because the blank-line message does not fit them.

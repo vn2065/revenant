@@ -6,8 +6,8 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from revenant.code_scanner.declarations import extract_class, extract_signature
-from revenant.code_scanner.source_scanner import scan_source
-from revenant.models import ClassShape, ErrorKind, FunctionSignature, Parameter, ParameterKind, SourceFile
+from revenant.code_scanner.source_scanner import scan_source, unattached_comment_warnings
+from revenant.models import ClassShape, ErrorKind, FunctionSignature, Location, Parameter, ParameterKind, ScanWarning, SourceFile, WarningKind
 from revenant.project import discover_python_files, read_source_file
 from revenant.runtime import REQUIREMENTS_ATTRIBUTE
 
@@ -392,3 +392,120 @@ def test_the_runtime_module_tags_implements_with_its_comment() -> None:
         ("drift-detector-core", "REQ-3.2"),
         ("drift-detector-core", "REQ-3.3"),
     ]
+
+
+# Unattached spec comments (3.8, Requirement 19)
+
+SEPARATED = "a blank line or other code separates it from the definition"
+NO_DEFINITION = "no definition follows it"
+
+
+def warnings_for(*lines: str) -> list[ScanWarning]:
+    return unattached_comment_warnings(SourceFile(path=FILE, text="\n".join(lines) + "\n"))
+
+
+def describe_warnings(warnings: list[ScanWarning]) -> list[tuple[str, int, str | None]]:
+    return [(warning.message, warning.location.line, warning.definition) for warning in warnings]
+
+
+def test_a_comment_after_a_blank_line_warns_and_names_the_definition_after_it() -> None:
+    warnings = warnings_for(HEADER, "# spec: candy-ledger/REQ-2.1", "", "def add_candy() -> None: ...")
+
+    assert warnings == [
+        ScanWarning(
+            kind=WarningKind.UNATTACHED_COMMENT,
+            message=f"Unattached spec comment at {FILE}:2: {SEPARATED}",
+            location=Location(file=FILE, line=2),
+            definition="add_candy",
+        )
+    ]
+
+
+def test_a_comment_after_other_code_warns_with_the_same_message() -> None:
+    warnings = warnings_for(HEADER, "# spec: REQ-2.1", "LIMIT = 10", "def add_candy() -> None: ...")
+
+    assert describe_warnings(warnings) == [(f"Unattached spec comment at {FILE}:2: {SEPARATED}", 2, "add_candy")]
+
+
+def test_a_comment_at_the_end_of_the_file_warns_that_no_definition_follows_it() -> None:
+    warnings = warnings_for(HEADER, "def add_candy() -> None: ...", "# spec: REQ-2.1")
+
+    assert describe_warnings(warnings) == [(f"Unattached spec comment at {FILE}:3: {NO_DEFINITION}", 3, None)]
+
+
+def test_a_malformed_id_in_an_unattached_comment_still_warns() -> None:
+    warnings = warnings_for(HEADER, "# spec: REQ-2.", "", "def add_candy() -> None: ...")
+
+    assert describe_warnings(warnings) == [(f"Unattached spec comment at {FILE}:2: {SEPARATED}", 2, "add_candy")]
+
+
+def test_a_comment_between_two_decorators_warns_and_names_the_decorated_definition() -> None:
+    warnings = warnings_for(HEADER, "@staticmethod", "# spec: REQ-2.1", '@implements("REQ-1")', "def add_candy() -> None: ...")
+
+    assert describe_warnings(warnings) == [(f"Unattached spec comment at {FILE}:3: {SEPARATED}", 3, "add_candy")]
+
+
+def test_an_attached_comment_above_a_definition_gives_no_warning() -> None:
+    assert warnings_for(HEADER, "# spec: candy-ledger/REQ-2.1", "def add_candy() -> None: ...") == []
+
+
+def test_an_attached_comment_above_the_first_decorator_gives_no_warning() -> None:
+    assert warnings_for(HEADER, "# spec: REQ-2.1", '@implements("REQ-1")', "def add_candy() -> None: ...") == []
+
+
+@pytest.mark.parametrize(
+    "comment",
+    ["# spec: candy-ledger", "# spec: req-1", "# spec: REQ1", "# spec:", "# REQ-2.1 is mentioned in a note"],
+    ids=["spec-name-only", "lower-case-id", "missing-dash", "empty", "not-a-spec-comment"],
+)
+def test_a_comment_that_names_no_req_id_gives_no_warning(comment: str) -> None:
+    assert warnings_for(HEADER, comment, "", "def add_candy() -> None: ...") == []
+
+
+def test_spec_text_inside_a_string_gives_no_warning() -> None:
+    assert warnings_for(HEADER, 'NOTE = "# spec: REQ-2.1"', "", "def add_candy() -> None: ...") == []
+
+
+def test_spec_text_inside_a_multi_line_string_gives_no_warning() -> None:
+    assert warnings_for(HEADER, 'TEMPLATE = """', "# spec: REQ-2.1", '"""', "", "def add_candy() -> None: ...") == []
+
+
+def test_a_comment_above_a_method_names_the_method_by_its_qualified_name() -> None:
+    warnings = warnings_for(HEADER, "class Ledger:", "    # spec: REQ-2.1", "", "    def add(self) -> None: ...")
+
+    assert describe_warnings(warnings) == [(f"Unattached spec comment at {FILE}:3: {SEPARATED}", 3, "Ledger.add")]
+
+
+def test_a_comment_above_a_nested_definition_warns_without_a_qualified_name() -> None:
+    warnings = warnings_for(HEADER, "def outer() -> None:", "    # spec: REQ-2.1", "", "    def inner() -> None: ...", "    return None")
+
+    assert describe_warnings(warnings) == [(f"Unattached spec comment at {FILE}:3: {SEPARATED}", 3, None)]
+
+
+def test_each_unattached_comment_gets_its_own_warning_in_line_order() -> None:
+    warnings = warnings_for(
+        HEADER,
+        "# spec: REQ-1",
+        "",
+        "def first() -> None: ...",
+        "# spec: REQ-2",
+        "",
+        "def second() -> None: ...",
+        "# spec: REQ-3",
+    )
+
+    assert [(warning.location.line, warning.definition) for warning in warnings] == [(2, "first"), (5, "second"), (8, None)]
+
+
+def test_a_file_that_is_not_valid_python_gives_no_warnings() -> None:
+    assert warnings_for("# spec: REQ-2.1", "def broken(:", "    pass") == []
+    assert warnings_for("# spec: REQ-2.1", "x = 1\x00") == []
+
+
+def test_unattached_comment_warnings_matches_its_design_declaration_and_carries_its_design_ids(design_interfaces) -> None:  # type: ignore[no-untyped-def]
+    declared, design_ids = design_interfaces["unattached_comment_warnings"]
+    implemented = next(node for node in ast.parse(SCANNER_FILE.read_text(encoding="utf-8")).body if isinstance(node, ast.FunctionDef) and node.name == "unattached_comment_warnings")
+
+    assert ast.unparse(implemented.args) == ast.unparse(declared.args)
+    assert ast.unparse(implemented.returns) == ast.unparse(declared.returns)  # type: ignore[arg-type]
+    assert vars(unattached_comment_warnings)[REQUIREMENTS_ATTRIBUTE] == tuple(f"drift-detector-core/{requirement_id}" for requirement_id in design_ids)
