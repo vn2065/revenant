@@ -9,9 +9,9 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 - Slice 1 is done (tasks 1.1 to 1.14). Task 2, the save hook, is done. Its trigger is not yet verified (see Next).
 - Slice 2 is done (tasks 3.1 to 3.12), a day ahead of its Nov 16 target. The Slice 2 spec update is committed as 6024ac0, and its amendment (Requirement 19, wording changes) as 11764b0. Its one mutation run (10 faults on the trailing-comment logic) is recorded in the 3.12 log row.
-- Slice 3 is in progress. Tasks 4.1 (signature and class rendering), 4.2 (signature and field-line patching), 4.3 (unified diffs) and 4.4 (code proposals) are done. Next is task 4.5.
-- Tests: 1,336 pass with warnings as errors (last full run, for task 4.4).
-- The root scan reports DEAD only for declarations whose code comes in later tasks: `propose_fixes` (task 5.1) and `apply_fix_plan` (task 5.2) from drift-detector-core, and eight spec-graveyard declarations that have no code yet. After task 4.1 the root scan reports ALIVE 78, DEAD 10, GHOST 0 and no warnings.
+- Slice 3 is in progress. Tasks 4.1 (signature and class rendering), 4.2 (signature and field-line patching), 4.3 (unified diffs), 4.4 (code proposals) and 4.5 (proposals attached to findings) are done. Next is task 4.6.
+- Tests: 1,342 pass with warnings as errors (last full run, for task 4.5).
+- The root scan reports DEAD only for declarations whose code comes in later tasks: `propose_fixes` (task 5.1) and `apply_fix_plan` (task 5.2) from drift-detector-core, and eight spec-graveyard declarations that have no code yet. After task 4.5 the root scan reports ALIVE 78, HAUNTED 0, DEAD 10, GHOST 0 and no warnings.
 - Slice 2 numbering: 3.6 wording, 3.7 `--show-alive`, 3.8 warnings, 3.9 JSON, 3.10 trailing comment tags (new), 3.11 candy comment tags, 3.12 demo.
 - spec-graveyard: requirements final (16 requirements), with design.md and tasks.md written in f3685a2. Implementation starts at its task 1.1. Its task 3.3 needs drift-detector-core task 5.2 (`apply_fix_plan`), and its task 1.2 needs task 3.6 (wording).
 - Slices 4 and 5 (tasks 5.1 to 6.5) are not started. The user asked on Nov 15 to finish Slices 3 to 5 that day, instead of the Nov 18 to 20 targets. spec-graveyard runs Nov 20 to 22, static mode first. A minimal "contracts" spec runs Nov 23 to 24. The Kiro Crew App is deferred unless time remains.
@@ -59,7 +59,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 | b3b3743 | 4.1 | Renderer for signatures and classes (Requirement 16): one-line and wrapped signatures, `/` and `*` markers, Pydantic and dataclass field lines, round-trip property tests |
 | 10fd05c | 4.2 | Signature and field-line patching in Python text (Requirement 11.2): `tokenize` span at bracket depth 0, `async` and indentation kept, comments kept, header compiled, field lines replaced, inserted and deleted |
 | 12e0cb4 | 4.3 | Unified diffs with `a/` and `b/` paths, three lines of context, LF endings and the no-newline marker; `git apply --check` accepts them (Requirement 11.4) |
-| pending | 4.4 | Code-direction proposals (Requirements 11.1 to 11.3, 11.5, 11.6): signature and field-line rewrites, each re-extracted and compared with the declaration, with the rename and unresolved-name notes |
+| 7d80d07 | 4.4 | Code-direction proposals (Requirements 11.1 to 11.3, 11.5, 11.6): signature and field-line rewrites, each re-extracted and compared with the declaration, with the rename and unresolved-name notes |
+| pending | 4.5 | Code proposals attached to HAUNTED findings and shown as diff blocks with their notes; a layout without a proposal gets a hint; reports stay byte-identical across runs (Requirements 11.7, 14.2, 14.4) |
 
 ## Design decisions
 
@@ -158,6 +159,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Fields: extra fields are deleted. A changed field is replaced by `render_field` in the code's model kind, and its trailing comments are kept. A missing field goes after the last code field, else after the docstring, else before the first statement. If every statement of a class body is an extra field, the last deletion becomes `pass`, so the class stays valid (a property test found this).
 - Notes: the Requirement 11.3 rename note for a function, method or class rename, a parameter rename, and a removed parameter. The module also gets one note for each name the new code uses without defining or importing it (builtins excepted), such as `Field` when the file does not import it. That goes beyond 11.3, because the fix would otherwise break the import without warning.
 - Model kind: the code's own kind (Pydantic or dataclass) is kept, because the kind is not compared in v1.
+- Attaching code proposals (task 4.5): the engine keeps each code file's `SourceFile`, and passes each HAUNTED finding's pairing to `code_fix_plan`. The proposal goes into `Finding.fixes`, and the plan into `ScanResult.fix_plans`. ALIVE, DEAD and GHOST findings get no proposal (11.7). A layout that gets `FixUnavailable` keeps its HAUNTED finding, and the finding gets the hint `No code proposal: ...`, so the report says why no diff is shown. This is the one HAUNTED case with a hint. A `FixError` makes the scan return errors only, with an `internal` error at the element's line, and exit 2, as the design requires for a failed check. Reason: a HAUNTED finding is the only status with a diff, and a missing diff should not look like a silent gap.
 
 ### Save hook (task 2)
 
@@ -221,7 +223,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 ## Next
 
-1. Slice 3 (tasks 4.5 to 4.7). After 4.7, one mutation run over the changes it made in `spec_parser/`, `code_scanner/`, `drift/` and `fixes/`, recorded in the 4.7 row.
+1. Slice 3 (tasks 4.6 to 4.7). After 4.7, one mutation run over the changes it made in `spec_parser/`, `code_scanner/`, `drift/` and `fixes/`, recorded in the 4.7 row.
 2. Slice 4 (tasks 5.1 to 5.4). After 5.4, one mutation run over its changes in those folders, recorded in the 5.4 row.
 3. Slice 5 (tasks 6.1 to 6.5). No mutation run unless a task changes a detection-path folder.
 4. spec-graveyard, Nov 20 to 22, static mode first. Its design and tasks are written (f3685a2), and its implementation starts at task 1.1.

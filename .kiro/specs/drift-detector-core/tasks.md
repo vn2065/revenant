@@ -206,7 +206,7 @@ Working rules for every task:
   - Tests in `tests/fixes/test_proposals.py`: each difference kind gets a verified plan; the notes appear for renames and removed parameters; a forced verification failure gives an `internal` error. Property test (Hypothesis): for generated differing shapes, applying the `code` plan makes the code equal the declaration.
   - _Requirements: 11.1, 11.3, 11.5, 11.6, 11.7_
 
-- [ ] 4.5 Attach code proposals to findings and reports
+- [x] 4.5 Attach code proposals to findings and reports
   - Add the `code` proposal to each HAUNTED finding, and show it as a `diff` block with its notes in Markdown.
   - Tests: HAUNTED findings carry one `code` proposal; ALIVE, DEAD and GHOST findings carry none; reports stay byte-identical across two runs.
   - _Requirements: 11.7, 14.2, 14.4_

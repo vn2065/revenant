@@ -5,12 +5,17 @@ from pathlib import Path
 
 import pytest
 
+from revenant import engine
 from revenant.engine import find_fix_plan, scan_project
+from revenant.fixes.proposals import FixError
 from revenant.models import Direction, ErrorKind, FixPlan, FixProposal, Report, ScanResult, Status, Summary, WarningKind
+from revenant.report.json_report import render_json
+from revenant.report.markdown_report import render_markdown
 from revenant.runtime import REQUIREMENTS_ATTRIBUTE
 from revenant.engine import scan_project as scan_project_function
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+MATCHING_CODE = 'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\ndef add_candy(name: str, count: int = 1) -> None:\n    pass\n'
 PACKAGES = ("spec_parser", "code_scanner", "drift")
 NETWORK_MODULES = {"socket", "http", "urllib", "requests", "httpx", "openai", "anthropic", "ssl"}
 
@@ -317,3 +322,75 @@ def test_a_trailing_tag_on_a_def_line_pairs_its_declaration_with_no_warning(cand
 
     assert [(finding.status, finding.id) for finding in result.report.findings] == [(Status.ALIVE, "candy-ledger/REQ-2.1/add_candy")]
     assert result.report.warnings == ()
+
+
+CHANGED_DEFAULT_CODE = 'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\ndef add_candy(name: str, count: int = 10) -> None:\n    pass\n'
+
+
+def test_a_haunted_finding_carries_one_code_proposal_and_its_plan(candy_project) -> None:  # type: ignore[no-untyped-def]
+    result = scan_project(candy_project(code=CHANGED_DEFAULT_CODE))
+
+    (finding,) = result.report.findings
+    (proposal,) = finding.fixes
+    assert proposal.direction is Direction.CODE
+    assert proposal.target_file == "candy_ledger/routes.py"
+    plan = find_fix_plan(result, finding.id, Direction.CODE)
+    assert plan is not None and plan.proposal == proposal
+    assert "def add_candy(name: str, count: int = 1) -> None:" in plan.patched_text
+    assert result.fix_plans == (plan,)
+
+
+def test_only_haunted_findings_carry_proposals(candy_project) -> None:  # type: ignore[no-untyped-def]
+    design = "# Design Document\n\n## Interfaces\n\nImplements: REQ-2.1\n\n```python\ndef add_candy(name: str, count: int = 1) -> None: ...\ndef eat_candy(name: str) -> None: ...\n```\n"
+    code = MATCHING_CODE + '\n\n@implements("REQ-7")\ndef helper() -> None:\n    pass\n'
+
+    result = scan_project(candy_project(code=code, design=design))
+
+    assert sorted((finding.status.value, finding.subject) for finding in result.report.findings) == [
+        ("ALIVE", "add_candy"),
+        ("DEAD", "eat_candy"),
+        ("GHOST", "helper"),
+    ]
+    assert all(finding.fixes == () for finding in result.report.findings)
+    assert result.fix_plans == ()
+
+
+def test_a_layout_without_a_code_proposal_gets_a_hint_instead(candy_project) -> None:  # type: ignore[no-untyped-def]
+    design = "# Design Document\n\n## Interfaces\n\nImplements: REQ-2.1\n\n```python\nclass Candy(BaseModel):\n    name: str\n```\n"
+    code = 'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\nclass Candy:\n    pass\n'
+
+    result = scan_project(candy_project(code=code, design=design))
+
+    (finding,) = result.report.findings
+    assert finding.status is Status.HAUNTED
+    assert finding.fixes == ()
+    assert finding.hint is not None and finding.hint.startswith("No code proposal: `Candy` is not a model")
+    assert result.fix_plans == ()
+
+
+def test_a_proposal_that_fails_its_own_check_is_an_internal_error_with_nothing_else(candy_project, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    def failing_plan(finding, pairing, source):  # type: ignore[no-untyped-def]
+        raise FixError("forced for the test")
+
+    monkeypatch.setattr(engine, "code_fix_plan", failing_plan)
+
+    result = scan_project(candy_project(code=CHANGED_DEFAULT_CODE))
+
+    assert [error.kind for error in result.report.errors] == [ErrorKind.INTERNAL]
+    assert "forced for the test" in result.report.errors[0].message
+    assert result.report.findings == () and result.fix_plans == ()
+
+
+def test_reports_with_proposals_are_byte_identical_across_runs(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=CHANGED_DEFAULT_CODE)
+
+    assert render_json(scan_project(root).report) == render_json(scan_project(root).report)
+    assert render_markdown(scan_project(root).report) == render_markdown(scan_project(root).report)
+
+
+def test_the_markdown_report_shows_the_proposal_as_a_diff_block(candy_project) -> None:  # type: ignore[no-untyped-def]
+    markdown = render_markdown(scan_project(candy_project(code=CHANGED_DEFAULT_CODE)).report)
+
+    assert "```diff" in markdown
+    assert "--- a/candy_ledger/routes.py" in markdown
+    assert "+def add_candy(name: str, count: int = 1) -> None:" in markdown
