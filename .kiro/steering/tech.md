@@ -24,7 +24,7 @@ Python 3.11 or later (`requires-python = ">=3.11"`), with Pydantic v2 for models
 
 - Main form: `@implements("REQ-1.2")`. It accepts multiple IDs: `@implements("REQ-1.2", "REQ-3.1")`.
 - `implements` lives in `revenant.runtime`, a tiny module that imports only the standard library.
-- Fallback: a `# spec: REQ-1.2` comment directly above a `def` or `class`, or directly above its first decorator. Only decorator lines may come between the comment and the `def` or `class`; a blank line or other code breaks the link. One comment may list several IDs separated by commas.
+- Fallback: a `# spec: REQ-1.2` comment directly above a `def` or `class`, or directly above its first decorator. Only decorator lines may come between the comment and the `def` or `class`; a blank line or other code breaks the link. One comment may list several IDs separated by commas. A `# spec:` comment at the end of a `def` or `class` line, including the first line of a multi-line signature, is also a tag of that definition. At the end of any other code line it is not a tag, and the scan warns about it.
 - IDs must fully match `REQ-\d+(\.\d+)*`. A tag may qualify an ID with its spec folder name: the full tag reference must match `(?:[a-z0-9]+(?:-[a-z0-9]+)*/)?REQ-\d+(?:\.\d+)*`, for example `candy-ledger/REQ-1.2`. Compile both patterns with `re.ASCII`, because in Python `\d` also matches non-ASCII digits.
 - An unqualified ID resolves only when exactly one spec defines it. If several specs define it, the scan reports a tool error.
 - The scanner reads tags from source only. It never imports or runs the scanned code.

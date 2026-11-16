@@ -72,6 +72,8 @@ Out of scope (later specs; the design leaves extension points for them): turning
 10. WHEN a tag gives an unqualified ID, THE Code Scanner SHALL resolve it to the one spec that defines it.
 11. IF an unqualified ID is defined by more than one spec, THEN THE Code Scanner SHALL report a parse error naming the tag's file and line and the specs that define the ID.
 12. IF a decorator argument is not a string literal, or a tag contains a malformed ID, THEN THE Code Scanner SHALL report a parse error with the file and line.
+13. WHEN a comment `# spec:` whose text contains `REQ-` sits at the end of a `def` or `class` line, including the first line of a multi-line signature, THE Code Scanner SHALL treat it as a tag of that definition and link the element to the comma-separated IDs it lists.
+14. WHEN a comment `# spec:` whose text contains `REQ-` sits at the end of any other code line, THE Code Scanner SHALL NOT treat it as a tag, and SHALL report a warning (Requirement 19.6).
 
 ### Requirement 4: Scan Python code without running it
 
@@ -270,8 +272,9 @@ Out of scope (later specs; the design leaves extension points for them): turning
 
 #### Acceptance Criteria
 
-1. WHEN a `# spec:` comment names a `REQ-` ID but is not attached to a definition (Requirements 3.6 and 3.7), THE Code Scanner SHALL report a warning at the comment's line.
+1. WHEN a `# spec:` comment names a `REQ-` ID but is not attached to a definition (Requirements 3.6 and 3.7), and Requirement 19.6 does not cover it, THE Code Scanner SHALL report a warning at the comment's line.
 2. THE warning SHALL read "Unattached spec comment at <file>:<line>: a blank line or other code separates it from the definition" when a definition follows the comment in the same file, and "Unattached spec comment at <file>:<line>: no definition follows it" when none does.
 3. WHEN the definition that follows an unattached comment has the qualified name of a DEAD declaration, THE Drift Detector SHALL add to that finding's hint a sentence that names the comment's file and line, and the hint SHALL remain one line.
 4. THE Reporter SHALL list the warnings after the errors in the Markdown report, in a Warnings section, and SHALL list them in the JSON report in a `warnings` list.
 5. THE CLI SHALL NOT let a warning change the findings or the exit code, and a scan that has only warnings SHALL report its findings as it would without them.
+6. WHEN a `# spec:` comment whose text contains `REQ-` sits at the end of a code line that is not a `def` or `class` line (Requirement 3.14), THE Code Scanner SHALL report a warning at the comment's line. The warning SHALL read "<file>:<line>: Spec comment at the end of a code line is not a tag. Put it on the def/class line or on its own line above the definition." and SHALL name no definition, so that it adds no sentence to a DEAD hint.

@@ -2,11 +2,12 @@
 
 The plan is organised as vertical slices. Each slice ships its own tests, including the property tests that slice needs, and ends with a CLI run you can demo. Task 2 adds a save hook right after Slice 1, and the hook then runs on this repo for every later slice.
 
-Target dates (2026): Slice 1 by Nov 11, Slice 2 by Nov 13, Slice 3 by Nov 15, Slice 4 by Nov 17, Slice 5 by Nov 18. The save hook (task 2) has no date of its own; it comes straight after Slice 1.
+Target dates (2026): Slice 1 by Nov 11, Slice 2 by Nov 16, Slice 3 by Nov 18, Slice 4 by Nov 19, Slice 5 by Nov 20. The save hook (task 2) has no date of its own; it comes straight after Slice 1.
 
 Working rules for every task:
 
 - Test thoroughly before finishing the task, as described in the Testing section of `tech.md`: tests for every listed criterion, edge cases and error paths, the whole suite passing with warnings as errors, and the task's demo or CLI check.
+- Mutation checks run once per slice, not once per task. Only tasks that change `spec_parser/`, `code_scanner/`, `drift/` or `fixes/` count. Each slice closes with one mutation run over its changes in those folders. Tasks that touch only `report/`, `cli.py` or the examples get unit and property tests and their CLI check.
 - Commit when the task is done, as described in the Git section of `tech.md`: one commit per task, with a message naming the task and what it did, and no co-author or AI trailers.
 - Tag new code in `src/revenant/` with qualified IDs, for example `@implements("drift-detector-core/REQ-6.1")`. Qualified IDs are required because `drift-detector-hardening` also defines `REQ-1` to `REQ-4`. Each tagged declaration then moves from DEAD to ALIVE in the save hook's summary.
 - Never touch the seeded drift on the `haunted` branch (see `examples.md`).
@@ -107,7 +108,7 @@ Working rules for every task:
   - From here on, keep the hook on while working on this repository, and check its summary after each task.
   - _Requirements: 13.1, 14.3_
 
-- [ ] 3. Slice 2 (target: Nov 13): schema drift, DEAD, GHOST, UNTRACED, comment tags, plain-language differences, `--show-alive`, warnings for unattached spec comments, JSON report
+- [ ] 3. Slice 2 (target: Nov 16): schema drift, DEAD, GHOST, UNTRACED, comment tags, trailing comment tags, plain-language differences, `--show-alive`, warnings for unattached and trailing spec comments, JSON report
 
 - [x] 3.1 Extract model fields
   - Extend `extract_class`: Pydantic and dataclass detection, field rules (`ClassVar`, `_` names and `model_config` skipped), and the default and default-factory table.
@@ -161,19 +162,29 @@ Working rules for every task:
   - Tests in `tests/report/test_json_report.py` and `tests/report/test_markdown_report.py`: the JSON contains all fields from 14.2; `message` follows `kind` and holds the sentence from `describe_difference`; scanning a fixture twice, and a CRLF copy of it, gives byte-identical JSON and Markdown; a test asserts that no absolute path or timestamp appears.
   - _Requirements: 13.7, 14.1, 14.2, 14.3, 14.4, 15.1, 15.2, 15.3, 15.4, 18.4, 19.4_
 
-- [ ] 3.10 Add comment tags to candy_ledger
+- [ ] 3.10 Trailing comment tags
+  - `code_scanner/tags.py`: a `# spec:` comment at the end of a `def` or `class` line, including the first line of a multi-line signature, is a tag of that definition. `definition_tags` merges it with the decorator and comment-above tags (3.13). A comment at the end of any other code line is not a tag (3.14). `attached_comment_line` ignores trailing comments, so one never attaches to the definition below it. Read each comment's position from its physical line's text, not from `token.line`, so a comment after a multi-line string is read correctly.
+  - `code_scanner/source_scanner.py`: `unattached_comment_warnings` also reports each trailing comment that names `REQ-` and does not sit on a `def` or `class` line. Its message is the one of Requirement 19.6, with the file and line in front. Its kind is `trailing_comment` and its `definition` is none, so no DEAD hint changes.
+  - `models.py`: `WarningKind` gains `TRAILING_COMMENT = "trailing_comment"`. In the same commit, the design declarations that change are updated to match the code: `definition_tags` gains REQ-3.13, `unattached_comment_warnings` gains REQ-19.6, and `WarningKind` gains REQ-19.6.
+  - Tests in `tests/code_scanner/test_tags.py`: a trailing comment on a `def` line, a `class` line or the first line of a multi-line signature is a tag; one on a decorator line, a later signature line, a body line or a closing line is not; one without `REQ-` is silent; the line above a definition does not attach to it; text in a string is ignored; a malformed ID on a `def` line is a `tag` error at that line; a tag on a nested definition is read and has no effect. Hypothesis property test: for generated modules, a trailing tag is read exactly when it sits on a `def` or `class` line. Any existing test that expects a trailing comment on a `def` line to give no tag is changed here.
+  - Tests in `tests/code_scanner/test_source_scanner.py`: the warning text, kind and `definition` none, and the design conformance check for each changed declaration. `tests/test_engine.py` and `tests/test_cli.py`: a trailing warning changes neither the findings nor the exit code. `tests/report/test_markdown_report.py`: the warning appears in the Warnings section.
+  - Check: in a temporary copy of candy_ledger, a trailing tag on one route's `def` line pairs with its declaration as ALIVE, and a trailing comment inside a route body gives the warning with the exit code unchanged.
+  - No mutation run in this task. Slice 2 closes with one run after it (see the working rules).
+  - _Requirements: 3.13, 3.14, 19.6_
+
+- [ ] 3.11 Add comment tags to candy_ledger
   - Switch two endpoints to the `# spec:` form, one placed above its route decorator. The scan must stay ALIVE only, with UNTRACED 0.
   - Update `tests/examples/test_candy_ledger.py` to assert that both tag forms are present.
   - _Requirements: 17.2, 17.3_
 
-- [ ] 3.11 Demo checkpoint for Slice 2
+- [ ] 3.12 Demo checkpoint for Slice 2
   - In a temporary copy of candy_ledger: change a model field (HAUNTED), delete a tagged endpoint (DEAD), mistype a tag ID (GHOST), and remove the tags of a requirement without interfaces (UNTRACED 1).
   - Run `revenant scan <copy> --format json` and `--format md`: one finding of each kind, UNTRACED 1, exit 1. The Markdown report shows a sentence for each difference. With `--fail-on GHOST`, the run still exits 1. With `--fail-on HAUNTED` after the HAUNTED change is reverted, it exits 0.
   - Run `revenant scan <copy> --format md --show-alive`: the ALIVE findings appear, and no hidden-count line does.
   - In a copy, separate one `# spec:` comment from its definition with a blank line: one warning with its file and line appears, and the exit code is the same as before the edit.
   - _Requirements: 13.6, 13.7, 13.9, 14.1, 14.3, 14.6, 14.7, 18.3, 19.5_
 
-- [ ] 4. Slice 3 (target: Nov 15): code-direction fixes with verification
+- [ ] 4. Slice 3 (target: Nov 18): code-direction fixes with verification
 
 - [ ] 4.1 Render signatures and classes
   - `code_scanner/rendering.py`: one-line and wrapped signatures, `/` and `*` markers, and field lines for Pydantic models and dataclasses.
@@ -209,7 +220,7 @@ Working rules for every task:
   - In a temporary copy of candy_ledger with one signature drift: `revenant fix <id> --direction code --path <copy>` prints a diff. `git apply` it inside the copy, scan again: ALIVE, exit 0.
   - _Requirements: 11.5, 12.2_
 
-- [ ] 5. Slice 4 (target: Nov 17): spec-direction fixes and `fix --apply`
+- [ ] 5. Slice 4 (target: Nov 19): spec-direction fixes and `fix --apply`
 
 - [ ] 5.1 Build and verify spec-direction proposals
   - `fixes/proposals.py`, `spec` direction: patch the block's Python text, splice it back between the fences in `design.md`, re-extract, and require equality with the code.
@@ -230,7 +241,7 @@ Working rules for every task:
   - In a temporary copy of candy_ledger with one signature drift and one schema drift: fix the first with `--direction spec --apply` and the second with `--direction code --apply`, then scan: only ALIVE findings, exit 0.
   - _Requirements: 11.5, 12.3_
 
-- [ ] 6. Slice 5 (target: Nov 18): haunted branch, seeded drift, end-to-end tests, remaining property tests
+- [ ] 6. Slice 5 (target: Nov 20): haunted branch, seeded drift, end-to-end tests, remaining property tests
 
 - [ ] 6.1 Write SEEDED_DRIFT.md
   - On the main branch, write `examples/candy_ledger/SEEDED_DRIFT.md` listing the four drifts to be seeded on `haunted` and the finding ID, status and severity each must produce.
