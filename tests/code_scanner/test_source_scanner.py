@@ -509,3 +509,96 @@ def test_unattached_comment_warnings_matches_its_design_declaration_and_carries_
     assert ast.unparse(implemented.args) == ast.unparse(declared.args)
     assert ast.unparse(implemented.returns) == ast.unparse(declared.returns)  # type: ignore[arg-type]
     assert vars(unattached_comment_warnings)[REQUIREMENTS_ATTRIBUTE] == tuple(f"drift-detector-core/{requirement_id}" for requirement_id in design_ids)
+
+
+# Trailing comments (3.13, 3.14, 19.6, task 3.10)
+
+TRAILING_MESSAGE = "Spec comment at the end of a code line is not a tag. Put it on the def/class line or on its own line above the definition."
+
+
+def trailing_message(line: int) -> str:
+    return f"{FILE}:{line}: {TRAILING_MESSAGE}"
+
+
+def module_text(*lines: str) -> str:
+    return "\n".join(lines) + "\n"
+
+
+def test_a_trailing_comment_on_a_body_line_warns_with_the_decided_message() -> None:
+    warnings = warnings_for(HEADER, "def add_candy() -> None:", "    pass  # spec: REQ-2.1")
+
+    assert [warning.kind for warning in warnings] == [WarningKind.TRAILING_COMMENT]
+    assert describe_warnings(warnings) == [(trailing_message(3), 3, None)]
+
+
+@pytest.mark.parametrize(
+    ("lines", "trailing_line"),
+    [
+        pytest.param([HEADER, '@implements("REQ-1")  # spec: REQ-2', "def add_candy() -> None: ..."], 2, id="decorator-line"),
+        pytest.param([HEADER, "def add_candy(", "    name: str,  # spec: REQ-2.1", ") -> None: ..."], 3, id="later-signature-line"),
+        pytest.param([HEADER, "def add_candy(", "    name: str,", ") -> None:  # spec: REQ-2.1", "    pass"], 4, id="closing-line"),
+        pytest.param([HEADER, "VALUE = 1  # spec: REQ-2.1", "def add_candy() -> None: ..."], 2, id="line-above-the-def"),
+    ],
+)
+def test_a_trailing_comment_on_any_other_code_line_warns(lines: list[str], trailing_line: int) -> None:
+    warnings = warnings_for(*lines)
+
+    assert [(warning.kind, warning.message, warning.location.line, warning.definition) for warning in warnings] == [
+        (WarningKind.TRAILING_COMMENT, trailing_message(trailing_line), trailing_line, None)
+    ]
+
+
+def test_a_trailing_comment_on_a_def_or_class_line_gives_no_warning_and_links_the_definition() -> None:
+    text = module_text(HEADER, "def add_candy(name: str) -> None:  # spec: candy-ledger/REQ-2.1", "    pass", "class Ledger:  # spec: REQ-3", "    pass")
+
+    assert unattached_comment_warnings(SourceFile(path=FILE, text=text)) == []
+    elements, errors = scan_source(SourceFile(path=FILE, text=text))
+    assert errors == []
+    assert [(element.qualified_name, refs(element)) for element in elements] == [
+        ("add_candy", [("candy-ledger", "REQ-2.1", 2)]),
+        ("Ledger", [(None, "REQ-3", 4)]),
+    ]
+
+
+def test_a_trailing_tag_on_a_nested_definition_gives_no_warning_and_no_element() -> None:
+    text = module_text(HEADER, "def outer() -> None:", "    def inner() -> None:  # spec: REQ-2", "        pass")
+
+    assert unattached_comment_warnings(SourceFile(path=FILE, text=text)) == []
+    assert scan_source(SourceFile(path=FILE, text=text)) == ([], [])
+
+
+def test_a_malformed_id_in_a_trailing_tag_on_a_def_line_is_a_tag_error_and_no_warning() -> None:
+    text = module_text(HEADER, "def add_candy() -> None:  # spec: REQ-x", "    pass")
+
+    _, errors = scan_source(SourceFile(path=FILE, text=text))
+
+    assert [(error.kind, error.location.line) for error in errors] == [(ErrorKind.TAG, 2)]
+    assert unattached_comment_warnings(SourceFile(path=FILE, text=text)) == []
+
+
+def test_a_trailing_comment_after_a_multi_line_string_warns_on_the_line_where_the_string_ends() -> None:
+    warnings = warnings_for(HEADER, 'NOTE = """first', 'second"""  # spec: REQ-2.1', "def add_candy() -> None: ...")
+
+    assert describe_warnings(warnings) == [(trailing_message(3), 3, None)]
+
+
+def test_a_trailing_comment_without_a_requirement_id_or_inside_a_string_gives_no_warning() -> None:
+    assert warnings_for(HEADER, "x = 1  # spec: candy-ledger", "def f() -> None: ...") == []
+    assert warnings_for(HEADER, 'NOTE = "x  # spec: REQ-2.1"', "def f() -> None: ...") == []
+
+
+def test_standalone_and_trailing_warnings_come_in_line_order() -> None:
+    warnings = warnings_for(
+        HEADER,
+        "# spec: REQ-1",
+        "",
+        "def first() -> None:  # spec: REQ-2",
+        "    pass",
+        "x = 1  # spec: REQ-3",
+        "def second() -> None: ...",
+    )
+
+    assert describe_warnings(warnings) == [
+        (f"Unattached spec comment at {FILE}:2: {SEPARATED}", 2, "first"),
+        (trailing_message(6), 6, None),
+    ]

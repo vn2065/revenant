@@ -2,7 +2,7 @@ import ast
 from pathlib import Path
 
 import pytest
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from revenant.code_scanner.tags import (
@@ -437,11 +437,12 @@ def test_a_blank_line_between_a_comment_and_a_decorator_breaks_the_link() -> Non
     assert tags.references == ()
 
 
-def test_a_spec_comment_after_code_on_the_same_line_is_not_a_tag() -> None:
+def test_a_spec_comment_after_code_on_a_line_that_is_not_a_def_line_is_read_as_trailing_and_is_not_a_tag() -> None:
     text = source(HEADER, "VALUE = 1  # spec: REQ-1", "def f(): ...")
 
     assert not merged_tags_of(text).tagged
-    assert read_comment_tags("VALUE = 1  # spec: REQ-1\n", FILE) == {}
+    comments = read_comment_tags("VALUE = 1  # spec: REQ-1\n", FILE)
+    assert [(line, comment.trailing, comment.references) for line, comment in comments.items()] == [(1, True, (reference(None, "REQ-1", 1),))]
 
 
 def test_spec_text_inside_a_string_is_not_a_comment() -> None:
@@ -517,3 +518,109 @@ def test_generated_comment_ids_are_read_in_order_with_duplicates_dropped(pairs: 
 
     assert [(reference.spec, reference.requirement_id) for reference in tags.references] == expected
     assert tags.errors == ()
+
+
+# Trailing comments (3.13, 3.14, task 3.10)
+
+
+def test_a_trailing_comment_on_the_def_line_links_the_definition() -> None:
+    tags = merged_tags_of(source(HEADER, "def f(): ...  # spec: candy-ledger/REQ-2.1"))
+
+    assert tags.tagged
+    assert tags.references == (reference("candy-ledger", "REQ-2.1", 2),)
+
+
+def test_a_trailing_comment_on_the_first_line_of_a_multi_line_signature_links_the_definition() -> None:
+    tags = merged_tags_of(source(HEADER, "def f(  # spec: REQ-2.1", "    name: str,", ") -> None: ..."))
+
+    assert tags.references == (reference(None, "REQ-2.1", 2),)
+
+
+def test_trailing_comments_on_async_def_and_class_lines_link_their_definitions() -> None:
+    assert merged_tags_of(source(HEADER, "async def f(): ...  # spec: REQ-1")).references == (reference(None, "REQ-1", 2),)
+    assert merged_tags_by_name(source(HEADER, "class Ledger:  # spec: REQ-2.1", "    pass"))["Ledger"].references == (reference(None, "REQ-2.1", 2),)
+
+
+def test_a_trailing_comment_joins_the_decorator_tags_in_source_order() -> None:
+    tags = merged_tags_of(source(HEADER, '@implements("REQ-1")', "def f(): ...  # spec: REQ-2"))
+
+    assert tags.references == (reference(None, "REQ-1", 2), reference(None, "REQ-2", 3))
+
+
+def test_a_trailing_comment_and_a_comment_above_both_count_and_repeats_are_kept_once() -> None:
+    tags = merged_tags_of(source(HEADER, "# spec: REQ-1", '@implements("REQ-1")', "def f(): ...  # spec: REQ-2, REQ-1"))
+
+    assert tags.references == (reference(None, "REQ-1", 2), reference(None, "REQ-2", 4))
+
+
+def test_a_trailing_comment_on_a_body_line_is_read_as_trailing_and_is_not_a_tag() -> None:
+    text = source(HEADER, "def f():", "    return 1  # spec: REQ-2.1")
+
+    assert not merged_tags_of(text).tagged
+    assert read_comment_tags(text, FILE)[3].trailing is True
+
+
+def test_a_trailing_comment_on_a_decorator_line_is_not_a_tag_but_the_decorator_argument_is() -> None:
+    tags = merged_tags_of(source(HEADER, '@implements("REQ-1")  # spec: REQ-2', "def f(): ..."))
+
+    assert tags.references == (reference(None, "REQ-1", 2),)
+
+
+def test_a_trailing_comment_on_the_line_above_a_definition_does_not_attach_to_it() -> None:
+    assert not merged_tags_of(source(HEADER, "VALUE = 1  # spec: REQ-2.1", "def f(): ...")).tagged
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["def f(): ...  # spec: candy-ledger", "def f(): ...  # spec: req-1", "def f(): ...  # spec: REQ1"],
+    ids=["spec-name-only", "lower-case", "missing-dash"],
+)
+def test_a_trailing_comment_without_a_requirement_id_is_not_a_tag(line: str) -> None:
+    assert not merged_tags_of(source(HEADER, line)).tagged
+
+
+def test_spec_text_after_code_inside_a_string_is_not_a_comment() -> None:
+    text = source(HEADER, 'NOTE = "def f(): ...  # spec: REQ-2"', "def f(): ...")
+
+    assert not merged_tags_of(text).tagged
+    assert read_comment_tags(text, FILE) == {}
+
+
+def test_a_trailing_comment_after_a_multi_line_string_is_read_on_its_physical_line() -> None:
+    comments = read_comment_tags('LABEL = """first\nsecond"""  # spec: REQ-1\n', FILE)
+
+    assert [(line, comment.trailing) for line, comment in comments.items()] == [(2, True)]
+
+
+def test_a_malformed_id_in_a_trailing_tag_on_a_def_line_is_a_tag_error_at_its_line() -> None:
+    tags = merged_tags_of(source(HEADER, "def f(): ...  # spec: REQ-x"))
+
+    assert error_lines(tags) == [2]
+    assert tags.references == ()
+
+
+def test_a_trailing_tag_on_a_nested_def_line_is_read_for_that_definition() -> None:
+    tags = merged_tags_of(source(HEADER, "def outer():", "    def inner(): ...  # spec: REQ-2", "    return inner"), "inner")
+
+    assert tags.references == (reference(None, "REQ-2", 3),)
+
+
+TRAILING_IDS = st.none() | st.lists(st.sampled_from(["REQ-1", "REQ-2.1", "candy-ledger/REQ-3"]), min_size=1, max_size=3)
+
+
+@settings(deadline=None)
+@given(st.lists(st.tuples(TRAILING_IDS, st.booleans()), min_size=1, max_size=4))
+def test_generated_definitions_get_exactly_their_def_line_trailing_tags(items: list[tuple[list[str] | None, bool]]) -> None:
+    lines = [HEADER]
+    expected: dict[str, tuple[tuple[str | None, str, int], ...]] = {}
+    for index, (ids, body_comment) in enumerate(items):
+        def_line = len(lines) + 1
+        suffix = "" if ids is None else f"  # spec: {', '.join(ids)}"
+        lines.append(f"def f{index}():{suffix}")
+        lines.append("    pass  # spec: REQ-9" if body_comment else "    pass")
+        pairs = [] if ids is None else [tuple(item.split("/")) if "/" in item else (None, item) for item in ids]
+        expected[f"f{index}"] = tuple(dict.fromkeys((spec, requirement, def_line) for spec, requirement in pairs))
+    tags = merged_tags_by_name("\n".join(lines) + "\n")
+
+    for name, references in expected.items():
+        assert tuple((reference.spec, reference.requirement_id, reference.location.line) for reference in tags[name].references) == references

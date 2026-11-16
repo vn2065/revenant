@@ -397,3 +397,10 @@ def test_scanning_twice_and_a_crlf_copy_give_identical_markdown(candy_project) -
             path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
     assert render_markdown(scan_project(root).report) == first
     assert "Default changed: `count` 1 → 10" in first
+
+
+def test_a_trailing_comment_warning_is_one_bullet_in_the_warnings_section() -> None:
+    message = "candy_ledger/routes.py:6: Spec comment at the end of a code line is not a tag. Put it on the def/class line or on its own line above the definition."
+    trailing = ScanWarning(kind=WarningKind.TRAILING_COMMENT, message=message, location=Location(file="candy_ledger/routes.py", line=6), definition=None)
+
+    assert f"## Warnings\n\n- {message}\n" in render_markdown(report_with(warnings=(trailing,)))

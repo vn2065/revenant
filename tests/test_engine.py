@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from revenant.engine import find_fix_plan, scan_project
-from revenant.models import Direction, ErrorKind, FixPlan, FixProposal, Report, ScanResult, Status, Summary
+from revenant.models import Direction, ErrorKind, FixPlan, FixProposal, Report, ScanResult, Status, Summary, WarningKind
 from revenant.runtime import REQUIREMENTS_ATTRIBUTE
 from revenant.engine import scan_project as scan_project_function
 
@@ -286,3 +286,34 @@ def test_warnings_are_sorted_by_file_and_then_line(candy_project) -> None:  # ty
         ("candy_ledger/models.py", 1),
         ("candy_ledger/routes.py", 9),
     ]
+
+
+# Trailing comments (3.13, 3.14, 19.6, task 3.10)
+
+# The comment on line 6 sits at the end of a body line, so it warns and is not a tag.
+TRAILING_BODY_CODE = (
+    'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\ndef add_candy(name: str, count: int = 1) -> None:\n    pass  # spec: REQ-2.1\n'
+)
+
+
+def test_a_trailing_warning_changes_neither_the_findings_nor_the_summary(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=TRAILING_BODY_CODE)
+    warned = scan_project(root)
+    (root / "candy_ledger" / "routes.py").write_text(TRAILING_BODY_CODE.replace("  # spec: REQ-2.1", ""), encoding="utf-8")
+    plain = scan_project(root)
+
+    assert plain.report.warnings == ()
+    assert warned.report.findings == plain.report.findings
+    assert warned.report.summary == plain.report.summary
+    assert [(warning.kind, warning.location.line, warning.definition) for warning in warned.report.warnings] == [
+        (WarningKind.TRAILING_COMMENT, 6, None)
+    ]
+
+
+def test_a_trailing_tag_on_a_def_line_pairs_its_declaration_with_no_warning(candy_project) -> None:  # type: ignore[no-untyped-def]
+    code = "def add_candy(name: str, count: int = 1) -> None:  # spec: REQ-2.1\n    pass\n"
+
+    result = scan_project(candy_project(code=code))
+
+    assert [(finding.status, finding.id) for finding in result.report.findings] == [(Status.ALIVE, "candy-ledger/REQ-2.1/add_candy")]
+    assert result.report.warnings == ()

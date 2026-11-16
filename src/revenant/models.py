@@ -300,9 +300,10 @@ class ScanError(BaseModel):
     location: Location | None = None
 
 
-@implements("drift-detector-core/REQ-19.1")
+@implements("drift-detector-core/REQ-19.1", "drift-detector-core/REQ-19.6")
 class WarningKind(StrEnum):
     UNATTACHED_COMMENT = "unattached_comment"
+    TRAILING_COMMENT = "trailing_comment"
 
 
 @implements("drift-detector-core/REQ-19.1", "drift-detector-core/REQ-19.2")

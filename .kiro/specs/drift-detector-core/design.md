@@ -532,11 +532,12 @@ class Report(BaseModel):
 
 Unattached spec comment warnings (task 3.8).
 
-Implements: REQ-19.1
+Implements: REQ-19.1, REQ-19.6
 
 ```python
 class WarningKind(StrEnum):
     UNATTACHED_COMMENT = "unattached_comment"
+    TRAILING_COMMENT = "trailing_comment"
 ```
 
 Implements: REQ-19.1, REQ-19.2
@@ -631,7 +632,7 @@ def scan_source(source: SourceFile) -> tuple[list[CodeElement], list[ScanError]]
 
 Unattached spec comment warnings (task 3.8).
 
-Implements: REQ-19.1, REQ-19.2
+Implements: REQ-19.1, REQ-19.2, REQ-19.6
 
 ```python
 def unattached_comment_warnings(source: SourceFile) -> list[ScanWarning]: ...
@@ -653,7 +654,7 @@ def read_implements_tags(decorators: list[ast.expr], imports: ImplementsImports,
 
 Comment tags (task 3.5).
 
-Implements: REQ-3.6, REQ-3.12
+Implements: REQ-3.6, REQ-3.12, REQ-3.13, REQ-3.14
 
 ```python
 def read_comment_tags(text: str, file: str) -> dict[int, CommentTag]: ...
@@ -669,7 +670,7 @@ def attached_comment_tag(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Clas
 
 Tags of one definition, from its decorators and its comment (task 3.5).
 
-Implements: REQ-3.8
+Implements: REQ-3.8, REQ-3.13
 
 ```python
 def definition_tags(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef, imports: ImplementsImports, comments: dict[int, CommentTag], file: str) -> DefinitionTags: ...

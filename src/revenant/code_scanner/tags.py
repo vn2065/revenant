@@ -1,4 +1,4 @@
-"""Read `@implements` tags from decorators and `# spec:` tags from comments (Requirements 3.5 to 3.8 and 3.12).
+"""Read `@implements` tags from decorators and `# spec:` tags from comments (Requirements 3.5 to 3.8 and 3.12 to 3.14).
 
 A decorator is a Revenant tag only when it names `revenant.runtime.implements`, as the
 file's own imports show:
@@ -16,12 +16,14 @@ including imports inside functions and `try` blocks.
 Each argument must be a string literal matching `QUALIFIED_ID_PATTERN`, the pattern that
 `implements` checks at run time, so the scanner and the runtime accept the same IDs.
 
-A comment is a tag when it stands alone on its line, reads `# spec:`, and names a `REQ-`
-ID. It links to the definition directly below it: the comment sits directly above the
-`def` or `class` line, or directly above the definition's first decorator, and only
-decorator lines may come between it and the definition. Its IDs are split on commas and
-checked like decorator arguments. A definition's tags come from its decorators and from its
-comment together.
+A comment is a tag when it reads `# spec:` and names a `REQ-` ID, and it sits in one of two
+places. Above a definition, it stands alone on its line, directly above the `def` or `class`
+line or directly above the definition's first decorator, and only decorator lines may come
+between it and the definition. At the end of a `def` or `class` line, including the first line
+of a multi-line signature, it is a tag of that definition (3.13). A comment at the end of any
+other code line is not a tag, and the scanner warns about it (3.14). Its IDs are split on commas
+and checked like decorator arguments. A definition's tags come from its decorators, from its
+comment above and from its trailing comment together.
 """
 
 import ast
@@ -69,10 +71,15 @@ class DefinitionTags:
 
 @dataclass(frozen=True)
 class CommentTag:
-    """The tags in one `# spec:` comment. Its references and errors all sit on the comment's line."""
+    """The tags in one `# spec:` comment. Its references and errors all sit on the comment's line.
+
+    `trailing` is true when code comes before the comment on its line. Only a trailing comment on a
+    `def` or `class` line is a tag (3.13). The scanner reads the flag to tell the two apart.
+    """
 
     references: tuple[SpecReference, ...] = ()
     errors: tuple[ScanError, ...] = ()
+    trailing: bool = False
 
 
 @implements("drift-detector-core/REQ-3.5")
@@ -144,22 +151,28 @@ def read_implements_tags(decorators: list[ast.expr], imports: ImplementsImports,
     return DefinitionTags(tagged=tagged, references=tuple(references), errors=tuple(errors))
 
 
-@implements("drift-detector-core/REQ-3.6", "drift-detector-core/REQ-3.12")
+@implements("drift-detector-core/REQ-3.6", "drift-detector-core/REQ-3.12", "drift-detector-core/REQ-3.13", "drift-detector-core/REQ-3.14")
 def read_comment_tags(text: str, file: str) -> dict[int, CommentTag]:
-    """Return the `# spec:` comments of a file that stand alone on their line and name a `REQ-` ID, keyed by line.
+    """Return the `# spec:` comments that name a `REQ-` ID, keyed by line.
 
-    A comment after code on the same line is not a tag (3.6). Each comma-separated ID is checked
-    like a decorator argument, so a malformed one is a `tag` error at the comment's line (3.12).
+    A comment that stands alone on its line is a candidate tag (3.6). A comment at the end of a code
+    line is returned too, with `trailing` set, so that `definition_tags` can take the one on a `def` or
+    `class` line (3.13), and the scanner can warn about the others (3.14). The column is measured in
+    the physical line of the text, not in `token.line`. Each comma-separated ID is checked like a
+    decorator argument, so a malformed one is a `tag` error at the comment's line when the comment is
+    a tag (3.12).
     """
+    lines = text.split("\n")
     comments: dict[int, CommentTag] = {}
     for token in tokenize.generate_tokens(io.StringIO(text).readline):
-        if token.type != tokenize.COMMENT or token.line[: token.start[1]].strip():
+        if token.type != tokenize.COMMENT:
             continue
         match = SPEC_COMMENT.fullmatch(token.string)
         if match is None or "REQ-" not in match.group(1):
             continue
         line = token.start[0]
-        comments[line] = _comment_tag(match.group(1), file, line)
+        trailing = bool(lines[line - 1][: token.start[1]].strip())
+        comments[line] = _comment_tag(match.group(1), file, line, trailing)
     return comments
 
 
@@ -176,7 +189,11 @@ def attached_comment_tag(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Clas
 
 
 def attached_comment_line(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef, comments: dict[int, CommentTag]) -> int | None:
-    """Return the line of the `# spec:` comment that the definition carries, or None when it carries none."""
+    """Return the line of the `# spec:` comment that the definition carries, or None when it carries none.
+
+    A trailing comment never attaches to the definition below it (3.6). Its only place as a tag is
+    the end of its own `def` or `class` line (3.13), which `definition_tags` reads.
+    """
     decorator_lines: set[int] = set()
     for decorator in node.decorator_list:
         decorator_lines.update(range(decorator.lineno, decorator.end_lineno + 1))
@@ -184,31 +201,42 @@ def attached_comment_line(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Cla
     line = node.lineno - 1
     while line in decorator_lines:
         line -= 1
-    if line not in (node.lineno - 1, first_line - 1) or line not in comments:
+    if line not in (node.lineno - 1, first_line - 1) or line not in comments or comments[line].trailing:
         return None
     return line
 
 
-@implements("drift-detector-core/REQ-3.8")
+@implements("drift-detector-core/REQ-3.8", "drift-detector-core/REQ-3.13")
 def definition_tags(
     node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef,
     imports: ImplementsImports,
     comments: dict[int, CommentTag],
     file: str,
 ) -> DefinitionTags:
-    """Return the tags of one definition, read from its decorators and its attached comment together.
+    """Return the tags of one definition, read from its decorators, its attached comment and its trailing comment.
 
+    The trailing comment counts only when it sits on the definition's `def` or `class` line (3.13).
     Repeated references are kept once, at their first occurrence in source order.
     """
     decorator_tags = read_implements_tags(node.decorator_list, imports, file)
-    comment = attached_comment_tag(node, comments)
-    if comment is None:
+    sources = [tags for tags in (attached_comment_tag(node, comments), _trailing_def_tag(node, comments)) if tags is not None]
+    if not sources:
         return decorator_tags
-    references = sorted((*decorator_tags.references, *comment.references), key=lambda reference: reference.location.line)
-    return DefinitionTags(tagged=True, references=_unique(references), errors=(*decorator_tags.errors, *comment.errors))
+    references = sorted(
+        (*decorator_tags.references, *(reference for source in sources for reference in source.references)),
+        key=lambda reference: reference.location.line,
+    )
+    errors = (*decorator_tags.errors, *(error for source in sources for error in source.errors))
+    return DefinitionTags(tagged=True, references=_unique(references), errors=errors)
 
 
-def _comment_tag(text: str, file: str, line: int) -> CommentTag:
+def _trailing_def_tag(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef, comments: dict[int, CommentTag]) -> CommentTag | None:
+    """Return the trailing comment on the definition's `def` or `class` line, or None (3.13)."""
+    comment = comments.get(node.lineno)
+    return comment if comment is not None and comment.trailing else None
+
+
+def _comment_tag(text: str, file: str, line: int, trailing: bool) -> CommentTag:
     references: list[SpecReference] = []
     errors: list[ScanError] = []
     for item in text.split(","):
@@ -218,7 +246,7 @@ def _comment_tag(text: str, file: str, line: int) -> CommentTag:
             errors.append(_invalid_id_error(candidate, file, line))
         else:
             references.append(reference)
-    return CommentTag(references=_unique(references), errors=tuple(errors))
+    return CommentTag(references=_unique(references), errors=tuple(errors), trailing=trailing)
 
 
 def _valid_reference(text: str, file: str, line: int) -> SpecReference | None:

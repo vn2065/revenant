@@ -20,6 +20,7 @@ from revenant.runtime import implements
 
 _FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 _DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+TRAILING_MESSAGE = "Spec comment at the end of a code line is not a tag. Put it on the def/class line or on its own line above the definition."
 
 
 @implements("drift-detector-core/REQ-4.3", "drift-detector-core/REQ-4.4", "drift-detector-core/REQ-4.6")
@@ -90,13 +91,15 @@ def _line_of(error: ScanError) -> int:
     return error.location.line if error.location is not None else 0
 
 
-@implements("drift-detector-core/REQ-19.1", "drift-detector-core/REQ-19.2")
+@implements("drift-detector-core/REQ-19.1", "drift-detector-core/REQ-19.2", "drift-detector-core/REQ-19.6")
 def unattached_comment_warnings(source: SourceFile) -> list[ScanWarning]:
     """Return a warning for each `# spec:` comment that names a `REQ-` ID and that no definition attaches to.
 
     The warning names the definition that follows the comment in the file, so that the DEAD hint
-    of that definition can point at the comment (19.3). A file that is not valid Python gives no
-    warnings, because its syntax error is already reported.
+    of that definition can point at the comment (19.3). A comment at the end of a code line other
+    than a `def` or `class` line gets the trailing-comment warning of Requirement 19.6 instead, with
+    no definition name. A file that is not valid Python gives no warnings, because its syntax error
+    is already reported.
     """
     try:
         module = parse_python(source.text)
@@ -107,10 +110,22 @@ def unattached_comment_warnings(source: SourceFile) -> list[ScanWarning]:
         return []
     definitions = [node for node in ast.walk(module) if isinstance(node, _DEFINITIONS)]
     attached = {attached_comment_line(node, comments) for node in definitions}
+    def_lines = {node.lineno for node in definitions}
     ordered = sorted(definitions, key=lambda node: node.lineno)
     names = _element_names(module)
     warnings: list[ScanWarning] = []
     for line in sorted(comments):
+        if comments[line].trailing:
+            if line not in def_lines:
+                warnings.append(
+                    ScanWarning(
+                        kind=WarningKind.TRAILING_COMMENT,
+                        message=f"{source.path}:{line}: {TRAILING_MESSAGE}",
+                        location=Location(file=source.path, line=line),
+                        definition=None,
+                    )
+                )
+            continue
         if line in attached:
             continue
         following = next((node for node in ordered if node.lineno > line), None)

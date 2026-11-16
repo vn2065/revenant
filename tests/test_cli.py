@@ -261,3 +261,20 @@ def test_a_tool_error_still_lists_the_warnings_and_exits_two(candy_project) -> N
     assert result.exit_code == 2
     assert result.stdout.index("## Errors") < result.stdout.index("## Warnings")
     assert "- Unattached spec comment at candy_ledger/routes.py:9" in result.stdout
+
+
+# Trailing comments (19.5, 19.6, task 3.10)
+
+TRAILING_CODE = (
+    'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\ndef add_candy(name: str, count: int = 1) -> None:\n    pass  # spec: REQ-2.1\n'
+)
+
+
+def test_a_trailing_warning_keeps_the_exit_code_and_is_listed(candy_project) -> None:  # type: ignore[no-untyped-def]
+    result = runner.invoke(app, ["scan", str(candy_project(code=TRAILING_CODE))])
+
+    assert result.exit_code == 0
+    assert (
+        "- candy_ledger/routes.py:6: Spec comment at the end of a code line is not a tag. "
+        "Put it on the def/class line or on its own line above the definition."
+    ) in result.stdout

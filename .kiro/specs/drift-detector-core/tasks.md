@@ -162,7 +162,7 @@ Working rules for every task:
   - Tests in `tests/report/test_json_report.py` and `tests/report/test_markdown_report.py`: the JSON contains all fields from 14.2; `message` follows `kind` and holds the sentence from `describe_difference`; scanning a fixture twice, and a CRLF copy of it, gives byte-identical JSON and Markdown; a test asserts that no absolute path or timestamp appears.
   - _Requirements: 13.7, 14.1, 14.2, 14.3, 14.4, 15.1, 15.2, 15.3, 15.4, 18.4, 19.4_
 
-- [ ] 3.10 Trailing comment tags
+- [x] 3.10 Trailing comment tags
   - `code_scanner/tags.py`: a `# spec:` comment at the end of a `def` or `class` line, including the first line of a multi-line signature, is a tag of that definition. `definition_tags` merges it with the decorator and comment-above tags (3.13). A comment at the end of any other code line is not a tag (3.14). `attached_comment_line` ignores trailing comments, so one never attaches to the definition below it. Read each comment's position from its physical line's text, not from `token.line`, so a comment after a multi-line string is read correctly.
   - `code_scanner/source_scanner.py`: `unattached_comment_warnings` also reports each trailing comment that names `REQ-` and does not sit on a `def` or `class` line. Its message is the one of Requirement 19.6, with the file and line in front. Its kind is `trailing_comment` and its `definition` is none, so no DEAD hint changes.
   - `models.py`: `WarningKind` gains `TRAILING_COMMENT = "trailing_comment"`. In the same commit, the design declarations that change are updated to match the code: `definition_tags` gains REQ-3.13, `unattached_comment_warnings` gains REQ-19.6, and `WarningKind` gains REQ-19.6.

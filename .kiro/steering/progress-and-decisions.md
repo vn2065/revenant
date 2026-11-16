@@ -8,8 +8,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 ## Current status
 
 - Slice 1 is done (tasks 1.1 to 1.14). Task 2, the save hook, is done. Its trigger is not yet verified (see Next).
-- Slice 2: tasks 3.1 to 3.9 are done. The Slice 2 spec update is committed as 6024ac0, and its amendment (Requirement 19, wording changes) as 11764b0. Next is task 3.10, trailing comment tags, added on Nov 15.
-- Tests: 1,198 pass with warnings as errors (last full run, for task 3.9).
+- Slice 2: tasks 3.1 to 3.10 are done. The Slice 2 spec update is committed as 6024ac0, and its amendment (Requirement 19, wording changes) as 11764b0. Next is task 3.11, candy_ledger comment tags, then the 3.12 demo.
+- Tests: 1,229 pass with warnings as errors (last full run, for task 3.10).
 - The root scan reports DEAD only for declarations whose code comes in later tasks (currently twelve: render_signature, render_class, propose_fixes and apply_fix_plan from drift-detector-core, and eight spec-graveyard declarations that have no code yet). Its warnings list is empty.
 - Slice 2 numbering: 3.6 wording, 3.7 `--show-alive`, 3.8 warnings, 3.9 JSON, 3.10 trailing comment tags (new), 3.11 candy comment tags, 3.12 demo.
 - spec-graveyard: requirements final (16 requirements), with design.md and tasks.md written in f3685a2. Implementation starts at its task 1.1. Its task 3.3 needs drift-detector-core task 5.2 (`apply_fix_plan`), and its task 1.2 needs task 3.6 (wording).
@@ -47,7 +47,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 | 1b85200 | 3.7 | `--show-alive`: ALIVE findings hidden by default, with a count line at the end |
 | 7411b6a | 3.8 | Warnings for unattached `# spec:` comments: a Markdown Warnings section, and a sentence in the DEAD hint of the definition after the comment |
 | a960a2b | 3.9 | JSON report: every model field, a `message` after each difference's kind, and the `warnings` list; `--format json` |
-| pending | Spec | Trailing spec comments (Requirements 3.13, 3.14, 19.6), task 3.10 added, new slice dates, mutation checks once per slice |
+| 97c6521 | Spec | Trailing spec comments (Requirements 3.13, 3.14, 19.6), task 3.10 added, new slice dates, mutation checks once per slice |
+| pending | 3.10 | Trailing comment tags: a comment at the end of a def or class line is a tag, and other trailing comments warn (Requirement 19.6) |
 | 6024ac0 | Spec | Slice 2 spec update: plain-language differences, --show-alive, JSON message |
 | ab97dc3 | Spec | spec-graveyard requirements draft (not final) |
 | f3685a2 | Spec | spec-graveyard finalized: requirements (16), design and tasks |
@@ -122,7 +123,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Markdown: a summary table (ALIVE, HAUNTED, DEAD, GHOST), then UNTRACED with its IDs, an Errors section when errors exist, sections per spec and requirement, and a final `## Ghosts` section. Diff fences are longer than any backtick run inside them, and table cells escape pipes.
 - Warnings (decided by the user): unattached `# spec:` comments are warnings in a Markdown Warnings section and in a JSON `warnings` list. A warning never changes the findings or the exit code. The DEAD hint names a warned comment when the definition after it has the DEAD name. Reason: a misplaced tag used to fail silently. Both messages are the ones Requirement 19.2 gives.
 - Task 3.8 (implemented): `unattached_comment_warnings` warns for each standalone `# spec:` comment that names `REQ-`, even a malformed one, when no definition attaches to it. `definition` is the element name of the definition after the comment (`Class.method` for a method). It is none for a nested definition and when no definition follows. The DEAD sentence names the first warning in (file, line) order. Warnings come back with the errors when errors exist. `attached_comment_line` in tags.py is the one attachment rule for tags and warnings, so the two cannot disagree.
-- Trailing `# spec:` comments (decided Nov 15). A comment at the end of the `def` or `class` line, including the first line of a multi-line signature, is a tag of that definition (3.13). A comment at the end of any other code line is not a tag. It gets the warning of Requirement 19.6, which puts the file and line in front of the sentence the user gave: "Spec comment at the end of a code line is not a tag. Put it on the def/class line or on its own line above the definition." The warning needs `REQ-` in the comment, as 19.1 does, and names no definition, so it never adds to a DEAD hint. Until task 3.10 lands, a trailing comment is silent.
+- Trailing `# spec:` comments (decided Nov 15). A comment at the end of the `def` or `class` line, including the first line of a multi-line signature, is a tag of that definition (3.13). A comment at the end of any other code line is not a tag. It gets the warning of Requirement 19.6, which puts the file and line in front of the sentence the user gave: "Spec comment at the end of a code line is not a tag. Put it on the def/class line or on its own line above the definition." The warning needs `REQ-` in the comment, as 19.1 does, and names no definition, so it never adds to a DEAD hint. Implemented in task 3.10, see the next bullet.
+- Task 3.10 (implemented): `read_comment_tags` returns the standalone and the trailing `# spec:` comments, with a `trailing` flag. `definition_tags` merges the trailing comment on a `def` or `class` line (3.13), and `attached_comment_line` never attaches a trailing comment. The column is read from the physical line, not from `token.line`, so a comment after a multi-line string is read on its own line. `unattached_comment_warnings` reports each other trailing comment that names `REQ-`, with kind `trailing_comment`, the message of Requirement 19.6, and no definition name, so no DEAD hint changes. The design gained REQ-3.13 and REQ-3.14 on `read_comment_tags`, which the plan had not listed, because the function now reads both kinds. One existing test changed: a comment after code on a non-def line is still not a tag, but it is now read as trailing.
 - Wording (decided by the user): "Became optional" and "Became required" replace "Required status changed". A return annotation's sentence names no function, because its difference's subject is `return`.
 - Task 3.6 (implemented): `report/wording.py` holds the one sentence per kind. The Markdown report lists sentences as bullets in place of the difference table, and `_cell` is gone. The CLI writes the Markdown as UTF-8 bytes to standard output, because a redirected Windows run could not encode the arrow with the locale code page. A subprocess test with stdout redirected to a file covers it.
 - Plain-language sentences come from `report/wording.py`, one per difference kind (the table is in design.md). Names are in backticks, values are plain text, a missing value is `none`, and a declared value and a code value are joined with an arrow.
@@ -166,7 +168,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Only module-body definitions are scanned as elements.
 - `import revenant` followed by `revenant.runtime.implements(...)`, and relative imports, are not tags.
 - Type parameters (`def f[T]`) are not part of a signature.
-- A `# spec:` comment that names `REQ-` but attaches to no definition is a warning (Requirement 19), not a tag. A `# spec:` comment at the end of a code line other than a `def` or `class` line is not a tag. It gets the warning of Requirement 19.6, from task 3.10.
+- A `# spec:` comment that names `REQ-` but attaches to no definition is a warning (Requirement 19), not a tag. A `# spec:` comment at the end of a code line other than a `def` or `class` line is not a tag. It gets the warning of Requirement 19.6.
 - A definition outside the module body (nested in a function or class, or inside an `if`, `try` or `with` block) is not an element, so its tags have no effect. A `# spec:` comment on or above such a definition still attaches to it, so it gets no warning. Kept as a documented limit (decided Nov 15).
 - Two GHOST findings for the same reference on two same-named elements in one file share an ID, because the ID has no line number. Duplicate names in one module are rare.
 
@@ -191,7 +193,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 ## Next
 
-1. Slice 2 (target Nov 16), in order: 3.10 trailing comment tags; 3.11 candy_ledger comment tags; 3.12 demo. Then one mutation run over Slice 2's changes in `spec_parser/`, `code_scanner/` and `drift/`.
+1. Slice 2 (target Nov 16), in order: 3.11 candy_ledger comment tags; 3.12 demo. Then one mutation run over Slice 2's changes in `spec_parser/`, `code_scanner/` and `drift/`, which includes task 3.10's trailing-comment code.
 2. Slice 3 (target Nov 18): 4.1 to 4.7, then one mutation run over its changes in those folders and `fixes/`.
 3. Slice 4 (target Nov 19): 5.1 to 5.4, then one mutation run over its changes in those folders and `fixes/`.
 4. Slice 5 (target Nov 20): 6.1 to 6.5, then one mutation run over its changes in those folders and `fixes/`.
