@@ -5,6 +5,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from revenant.engine import scan_project
 from revenant.models import (
     Difference,
     DifferenceKind,
@@ -381,3 +382,18 @@ def test_warnings_leave_the_summary_table_unchanged() -> None:
         return [line for line in text.splitlines() if line.startswith("| ")]
 
     assert table(plain) == table(warned) == ["| Status | Count |", "| --- | --- |", "| ALIVE | 1 |", "| HAUNTED | 0 |", "| DEAD | 0 |", "| GHOST | 0 |"]
+
+
+# Determinism across scans (15.1)
+
+
+def test_scanning_twice_and_a_crlf_copy_give_identical_markdown(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code='from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\ndef add_candy(name: str, count: int = 10) -> None:\n    pass\n')
+    first = render_markdown(scan_project(root).report)
+
+    assert render_markdown(scan_project(root).report) == first
+    for path in root.rglob("*"):
+        if path.is_file():
+            path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    assert render_markdown(scan_project(root).report) == first
+    assert "Default changed: `count` 1 → 10" in first

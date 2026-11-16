@@ -890,7 +890,7 @@ Implements: REQ-14.3, REQ-14.4, REQ-14.5, REQ-14.6, REQ-14.7, REQ-14.8, REQ-18.3
 def render_markdown(report: Report, show_alive: bool = False) -> str: ...
 ```
 
-JSON report (task 3.8).
+JSON report (task 3.9).
 
 Implements: REQ-14.1, REQ-14.2, REQ-18.4
 

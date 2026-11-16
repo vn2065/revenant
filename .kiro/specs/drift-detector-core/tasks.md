@@ -155,7 +155,7 @@ Working rules for every task:
   - Tests in `tests/code_scanner/test_source_scanner.py`: a comment after a blank line, after code, at the end of the file, and with a malformed ID gives a warning with its message; an attached comment, a comment without `REQ-`, and `# spec:` text inside a string give none. `tests/drift/test_findings.py`: the DEAD hint gains the sentence and stays one line, and a DEAD finding with no matching warning is unchanged. `tests/test_engine.py`: warnings do not change the findings, the exit code or the errors. `tests/report/test_markdown_report.py`: the Warnings section and its place in the report.
   - _Requirements: 19.1 to 19.5_
 
-- [ ] 3.9 Output the JSON report and finish the Markdown report
+- [x] 3.9 Output the JSON report and finish the Markdown report
   - `report/json_report.py`: serialise the model's data with `json.dumps(indent=2, ensure_ascii=False)` plus `"\n"`. Insert each difference's `message` right after its `kind`. Keep `schema_version` and `tool_version`. `cli.py`: accept `--format json`.
   - Markdown: the UNTRACED line with its IDs, hints, and the `## Ghosts` section. The JSON report lists the warnings in a `warnings` list right after `errors` (19.4).
   - Tests in `tests/report/test_json_report.py` and `tests/report/test_markdown_report.py`: the JSON contains all fields from 14.2; `message` follows `kind` and holds the sentence from `describe_difference`; scanning a fixture twice, and a CRLF copy of it, gives byte-identical JSON and Markdown; a test asserts that no absolute path or timestamp appears.

@@ -11,6 +11,7 @@ from typing import Annotated
 import typer
 
 from revenant.engine import scan_project
+from revenant.report.json_report import render_json
 from revenant.report.markdown_report import render_markdown
 
 app = typer.Typer(
@@ -24,13 +25,14 @@ EXIT_NO_DRIFT = 0
 EXIT_DRIFT = 1
 EXIT_TOOL_ERROR = 2
 FAILING_STATUSES = ("HAUNTED", "DEAD", "GHOST")
+REPORT_FORMATS = ("md", "json")
 NOT_IMPLEMENTED_EXIT_CODE = 2
 
 
 @app.command()
 def scan(
     path: Annotated[Path, typer.Argument(help="The project to scan. Defaults to the current folder.")] = Path("."),
-    report_format: Annotated[str, typer.Option("--format", help="Report format. Only md is available in this version.")] = "md",
+    report_format: Annotated[str, typer.Option("--format", help="Report format: md (Markdown) or json.")] = "md",
     fail_on: Annotated[
         str,
         typer.Option("--fail-on", help="Comma-separated statuses that make the exit code 1: HAUNTED, DEAD, GHOST."),
@@ -38,11 +40,12 @@ def scan(
     show_alive: Annotated[bool, typer.Option("--show-alive", help="List the ALIVE findings in the Markdown report too.")] = False,
 ) -> None:
     """Scan a project and report drift between its Kiro specs and its code."""
-    if report_format != "md":
-        raise typer.BadParameter("only md is available in this version; JSON arrives with task 3.9.", param_hint="--format")
+    if report_format not in REPORT_FORMATS:
+        raise typer.BadParameter("choose md or json.", param_hint="--format")
     failing = _parse_fail_on(fail_on)
     report = scan_project(path).report
-    sys.stdout.buffer.write(render_markdown(report, show_alive=show_alive).encode("utf-8"))
+    text = render_json(report) if report_format == "json" else render_markdown(report, show_alive=show_alive)
+    sys.stdout.buffer.write(text.encode("utf-8"))
     sys.stdout.flush()
     if report.errors:
         for error in report.errors:

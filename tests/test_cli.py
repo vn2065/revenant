@@ -1,3 +1,4 @@
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -66,11 +67,69 @@ def test_unknown_or_empty_fail_on_values_are_usage_errors(candy_project, value: 
     assert "--fail-on" in result.output
 
 
-def test_json_is_not_available_yet(candy_project) -> None:  # type: ignore[no-untyped-def]
+def test_format_json_prints_the_json_report_and_exits_zero_for_a_matching_project(candy_project) -> None:  # type: ignore[no-untyped-def]
     result = runner.invoke(app, ["scan", str(candy_project()), "--format", "json"])
 
+    assert result.exit_code == 0
+    assert json.loads(result.stdout)["summary"]["alive"] == 1
+    assert result.stderr == ""
+
+
+def test_format_json_exits_one_for_drift_and_carries_the_difference_message(candy_project) -> None:  # type: ignore[no-untyped-def]
+    result = runner.invoke(app, ["scan", str(candy_project(code=CHANGED_CODE)), "--format", "json"])
+
+    assert result.exit_code == 1
+    (finding,) = json.loads(result.stdout)["findings"]
+    assert finding["status"] == "HAUNTED"
+    assert finding["differences"][0]["message"] == "Default changed: `count` 1 → 10"
+
+
+def test_format_json_exits_two_with_the_errors_for_a_tool_error(candy_project) -> None:  # type: ignore[no-untyped-def]
+    broken_design = "## Interfaces\n\nImplements: REQ-2.1\n\n```python\ndef add_candy(:\n```\n"
+
+    result = runner.invoke(app, ["scan", str(candy_project(design=broken_design)), "--format", "json"])
+
     assert result.exit_code == 2
-    assert "only md is available" in result.output
+    assert [error["kind"] for error in json.loads(result.stdout)["errors"]] == ["design_syntax"]
+
+
+def test_format_json_lists_a_warning_and_keeps_the_exit_code(candy_project) -> None:  # type: ignore[no-untyped-def]
+    result = runner.invoke(app, ["scan", str(candy_project(code=WARNED_CODE)), "--format", "json"])
+
+    assert result.exit_code == 0
+    (warning,) = json.loads(result.stdout)["warnings"]
+    assert warning["location"] == {"file": "candy_ledger/routes.py", "line": 9}
+    assert warning["definition"] == "helper"
+
+
+def test_show_alive_does_not_change_the_json(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project()
+
+    plain = runner.invoke(app, ["scan", str(root), "--format", "json"])
+    shown = runner.invoke(app, ["scan", str(root), "--format", "json", "--show-alive"])
+
+    assert plain.exit_code == shown.exit_code == 0
+    assert plain.stdout == shown.stdout
+
+
+def test_a_redirected_json_report_is_utf8_and_parses(candy_project, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=CHANGED_CODE)
+    output = tmp_path / "report.json"
+
+    with output.open("wb") as handle:
+        completed = subprocess.run([sys.executable, "-m", "revenant", "scan", str(root), "--format", "json"], stdout=handle, stderr=subprocess.PIPE, check=False)
+
+    assert completed.returncode == 1
+    assert completed.stderr == b""
+    document = json.loads(output.read_bytes().decode("utf-8"))
+    assert document["findings"][0]["differences"][0]["message"] == "Default changed: `count` 1 → 10"
+
+
+def test_an_unknown_format_is_a_usage_error(candy_project) -> None:  # type: ignore[no-untyped-def]
+    result = runner.invoke(app, ["scan", str(candy_project()), "--format", "xml"])
+
+    assert result.exit_code == 2
+    assert "choose md or json" in result.output
 
 
 def test_tool_errors_exit_two_with_no_findings_and_are_reported_on_stderr(tmp_path: Path) -> None:
