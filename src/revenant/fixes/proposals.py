@@ -76,11 +76,14 @@ def code_fix_plan(finding: Finding, pairing: Pairing, code_source: SourceFile) -
     else:
         patched, sources = _patch_class(text, _node_at(module, path), declared, element.shape)
     _verify(patched, path, declared)
+    # The diff must match the bytes on disk, so a BOM that the text does not hold goes back in front of
+    # both texts. Line endings are left as LF: `git apply` accepts LF diff lines against a CRLF file.
+    bom = "\ufeff" if code_source.has_bom else ""
     proposal = FixProposal(
         finding_id=finding.id,
         direction=Direction.CODE,
         target_file=element.file,
-        diff=unified_diff(element.file, text, patched),
+        diff=unified_diff(element.file, bom + text, bom + patched),
         notes=_notes(finding, _unresolved_names(module, sources)),
     )
     return FixPlan(proposal=proposal, patched_text=patched, base_sha256=content_sha256(text))

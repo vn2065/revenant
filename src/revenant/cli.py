@@ -1,16 +1,18 @@
 """Command-line interface for Revenant.
 
-`scan` is implemented here (Requirements 13.1 to 13.8). `fix` is a placeholder until task 4.6.
+`scan` is implemented here (Requirements 13.1 to 13.8). `fix` prints the code proposal for one
+HAUNTED finding (Requirements 12.1, 12.2 and 12.5). The spec direction and `--apply` arrive in task 5.3.
 Exit codes: 0 when no failing finding exists, 1 when one does, and 2 for a tool error.
 """
 
 import sys
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, NoReturn
 
 import typer
 
-from revenant.engine import scan_project
+from revenant.engine import find_fix_plan, scan_project
+from revenant.models import Direction, FixProposal, ScanError, Status
 from revenant.report.json_report import render_json
 from revenant.report.markdown_report import render_markdown
 
@@ -26,7 +28,6 @@ EXIT_DRIFT = 1
 EXIT_TOOL_ERROR = 2
 FAILING_STATUSES = ("HAUNTED", "DEAD", "GHOST")
 REPORT_FORMATS = ("md", "json")
-NOT_IMPLEMENTED_EXIT_CODE = 2
 
 
 @app.command()
@@ -48,9 +49,7 @@ def scan(
     sys.stdout.buffer.write(text.encode("utf-8"))
     sys.stdout.flush()
     if report.errors:
-        for error in report.errors:
-            where = f"{error.location.file}:{error.location.line}: " if error.location is not None else ""
-            typer.echo(f"revenant: {where}{error.message}", err=True)
+        _print_errors(report.errors)
         raise typer.Exit(EXIT_TOOL_ERROR)
     if any(finding.status.value in failing for finding in report.findings):
         raise typer.Exit(EXIT_DRIFT)
@@ -58,10 +57,54 @@ def scan(
 
 
 @app.command()
-def fix() -> None:
-    """Print a fix for one HAUNTED finding, and write it with --apply."""
-    typer.echo("revenant fix is not implemented yet (tasks 4.6 and 5.3).", err=True)
-    raise typer.Exit(NOT_IMPLEMENTED_EXIT_CODE)
+def fix(
+    finding_id: Annotated[str, typer.Argument(help="The ID of a HAUNTED finding, as the report lists it.")],
+    direction: Annotated[str, typer.Option("--direction", help="Which side changes: code. The spec side arrives in task 5.3.")],
+    path: Annotated[Path, typer.Option("--path", help="The project to fix. Defaults to the current folder.")] = Path("."),
+) -> None:
+    """Print the fix for one HAUNTED finding. Nothing is written."""
+    chosen = _parse_direction(direction)
+    result = scan_project(path)
+    if result.report.errors:
+        _print_errors(result.report.errors)
+        raise typer.Exit(EXIT_TOOL_ERROR)
+    finding = next((item for item in result.report.findings if item.id == finding_id), None)
+    if finding is None:
+        _refuse(f"no finding has the ID `{finding_id}`. Run `revenant scan` to list the IDs.")
+    if finding.status is not Status.HAUNTED:
+        _refuse(f"`{finding_id}` is {finding.status.value}, and only HAUNTED findings have a fix.")
+    plan = find_fix_plan(result, finding_id, chosen)
+    if plan is None:
+        _refuse(f"no {chosen.value} fix is available for `{finding_id}`. {finding.hint or ''}".rstrip())
+    sys.stdout.buffer.write(_fix_text(plan.proposal).encode("utf-8"))
+    sys.stdout.flush()
+
+
+def _parse_direction(text: str) -> Direction:
+    name = text.strip().lower()
+    if name == Direction.SPEC.value:
+        _refuse("the spec direction is not available yet. It arrives in task 5.3.")
+    if name != Direction.CODE.value:
+        raise typer.BadParameter("choose code or spec.", param_hint="--direction")
+    return Direction.CODE
+
+
+def _fix_text(proposal: FixProposal) -> str:
+    """Return a header, the notes, and then the unified diff. `git apply` reads the diff from its first `---` line."""
+    lines = [f"Fix for {proposal.finding_id}, direction {proposal.direction.value}, changing {proposal.target_file}:"]
+    lines += [f"Note: {note}" for note in proposal.notes]
+    return "\n".join(lines) + "\n\n" + proposal.diff
+
+
+def _print_errors(errors: tuple[ScanError, ...] | list[ScanError]) -> None:
+    for error in errors:
+        where = f"{error.location.file}:{error.location.line}: " if error.location is not None else ""
+        typer.echo(f"revenant: {where}{error.message}", err=True)
+
+
+def _refuse(message: str) -> NoReturn:
+    typer.echo(f"revenant: {message}", err=True)
+    raise typer.Exit(EXIT_TOOL_ERROR)
 
 
 def _parse_fail_on(text: str) -> frozenset[str]:

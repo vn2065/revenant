@@ -211,7 +211,7 @@ Working rules for every task:
   - Tests: HAUNTED findings carry one `code` proposal; ALIVE, DEAD and GHOST findings carry none; reports stay byte-identical across two runs.
   - _Requirements: 11.7, 14.2, 14.4_
 
-- [ ] 4.6 Add `revenant fix --direction code`
+- [x] 4.6 Add `revenant fix --direction code`
   - `cli.py`: `revenant fix FINDING_ID --direction code [--path PATH]` runs a fresh scan and prints the diff and notes. `--direction spec` arrives in task 5.3.
   - Tests in `tests/test_cli.py`: it prints the diff and exits 0; it changes no file; an unknown ID and a non-HAUNTED finding exit 2 with a message on standard error.
   - _Requirements: 12.1, 12.2, 12.5_

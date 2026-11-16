@@ -1,4 +1,5 @@
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -10,6 +11,9 @@ from revenant.cli import app
 
 runner = CliRunner()
 CHANGED_CODE = 'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\ndef add_candy(name: str, count: int = 10) -> None:\n    pass\n'
+RENAMED_CODE = 'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\ndef add(name: str, count: int = 1) -> None:\n    pass\n'
+MATCHING_CODE = 'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\ndef add_candy(name: str, count: int = 1) -> None:\n    pass\n'
+FIX_ID = "candy-ledger/REQ-2.1/add_candy"
 
 
 def digests(root: Path) -> dict[str, bytes]:
@@ -165,11 +169,6 @@ def test_scan_never_changes_a_file(candy_project) -> None:  # type: ignore[no-un
     assert digests(root) == before
 
 
-def test_fix_is_still_a_placeholder() -> None:
-    result = runner.invoke(app, ["fix"])
-
-    assert result.exit_code == 2
-    assert "not implemented" in result.stderr
 def test_a_dead_declaration_fails_by_default_and_prints_its_hint(candy_project) -> None:  # type: ignore[no-untyped-def]
     root = candy_project(code="x = 1\n")
 
@@ -278,3 +277,106 @@ def test_a_trailing_warning_keeps_the_exit_code_and_is_listed(candy_project) -> 
         "- candy_ledger/routes.py:6: Spec comment at the end of a code line is not a tag. "
         "Put it on the def/class line or on its own line above the definition."
     ) in result.stdout
+
+
+# revenant fix --direction code (Requirements 12.1, 12.2 and 12.5)
+
+
+def test_fix_prints_a_header_and_the_diff_and_exits_zero(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=CHANGED_CODE)
+
+    result = runner.invoke(app, ["fix", FIX_ID, "--direction", "code", "--path", str(root)])
+
+    assert result.exit_code == 0
+    assert result.stdout.startswith(
+        f"Fix for {FIX_ID}, direction code, changing candy_ledger/routes.py:\n\n--- a/candy_ledger/routes.py\n+++ b/candy_ledger/routes.py\n"
+    )
+    assert "+def add_candy(name: str, count: int = 1) -> None:\n" in result.stdout
+    assert result.stderr == ""
+
+
+def test_fix_prints_the_notes_between_the_header_and_the_diff(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=RENAMED_CODE)
+
+    result = runner.invoke(app, ["fix", FIX_ID, "--direction", "code", "--path", str(root)])
+
+    assert result.exit_code == 0
+    assert result.stdout.startswith(
+        f"Fix for {FIX_ID}, direction code, changing candy_ledger/routes.py:\n"
+        "Note: The function body and callers may still use the old name.\n\n--- a/candy_ledger/routes.py\n"
+    )
+
+
+def test_fix_changes_no_file(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=CHANGED_CODE)
+    before = digests(root)
+
+    runner.invoke(app, ["fix", FIX_ID, "--direction", "code", "--path", str(root)])
+
+    assert digests(root) == before
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
+def test_the_printed_fix_applies_with_git_to_a_crlf_file(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=CHANGED_CODE)
+    printed = runner.invoke(app, ["fix", FIX_ID, "--direction", "code", "--path", str(root)]).stdout
+    (root / "fix.diff").write_bytes(printed.encode("utf-8"))
+    subprocess.run(["git", "init", "-q", str(root)], check=True, capture_output=True)
+
+    completed = subprocess.run(["git", "apply", "fix.diff"], cwd=root, capture_output=True, text=True, check=False)
+
+    assert completed.returncode == 0, completed.stderr
+    assert (root / "candy_ledger" / "routes.py").read_text(encoding="utf-8").replace("\r\n", "\n") == MATCHING_CODE
+
+
+def test_an_unknown_id_exits_two_with_the_reason_on_stderr(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=CHANGED_CODE)
+
+    result = runner.invoke(app, ["fix", "candy-ledger/REQ-9/nothing", "--direction", "code", "--path", str(root)])
+
+    assert result.exit_code == 2
+    assert result.stdout == ""
+    assert "no finding has the ID `candy-ledger/REQ-9/nothing`" in result.stderr
+
+
+def test_a_finding_that_is_not_haunted_exits_two_with_the_reason_on_stderr(candy_project) -> None:  # type: ignore[no-untyped-def]
+    result = runner.invoke(app, ["fix", FIX_ID, "--direction", "code", "--path", str(candy_project())])
+
+    assert result.exit_code == 2
+    assert result.stdout == ""
+    assert "`candy-ledger/REQ-2.1/add_candy` is ALIVE, and only HAUNTED findings have a fix." in result.stderr
+
+
+def test_a_haunted_finding_without_a_code_proposal_exits_two_with_the_hint(candy_project) -> None:  # type: ignore[no-untyped-def]
+    design = "# Design Document\n\n## Interfaces\n\nImplements: REQ-2.1\n\n```python\nclass Candy(BaseModel):\n    name: str\n```\n"
+    code = 'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\nclass Candy:\n    pass\n'
+
+    result = runner.invoke(app, ["fix", "candy-ledger/REQ-2.1/Candy", "--direction", "code", "--path", str(candy_project(code=code, design=design))])
+
+    assert result.exit_code == 2
+    assert "no code fix is available for `candy-ledger/REQ-2.1/Candy`. No code proposal: `Candy` is not a model" in result.stderr
+
+
+def test_the_spec_direction_is_refused_until_task_5_3(candy_project) -> None:  # type: ignore[no-untyped-def]
+    result = runner.invoke(app, ["fix", FIX_ID, "--direction", "spec", "--path", str(candy_project(code=CHANGED_CODE))])
+
+    assert result.exit_code == 2
+    assert "task 5.3" in result.stderr
+
+
+@pytest.mark.parametrize("arguments", [["--direction", "sideways"], []])
+def test_a_missing_or_unknown_direction_is_a_usage_error(candy_project, arguments: list[str]) -> None:  # type: ignore[no-untyped-def]
+    result = runner.invoke(app, ["fix", FIX_ID, *arguments, "--path", str(candy_project(code=CHANGED_CODE))])
+
+    assert result.exit_code == 2
+    assert "--direction" in result.output
+
+
+def test_scan_errors_stop_the_fix_with_exit_two(candy_project) -> None:  # type: ignore[no-untyped-def]
+    broken = candy_project(design="## Interfaces\n\nImplements: REQ-2.1\n\n```python\ndef add_candy(:\n```\n")
+
+    result = runner.invoke(app, ["fix", FIX_ID, "--direction", "code", "--path", str(broken)])
+
+    assert result.exit_code == 2
+    assert result.stdout == ""
+    assert "revenant:" in result.stderr

@@ -87,7 +87,12 @@ def shape(source: str) -> FunctionSignature | ClassShape:
     return shape_of_node(top_level_node(source))
 
 
-def plan_for(declared: FunctionSignature | ClassShape, code_text: str, qualified_name: str | None = None) -> FixPlan:
+def plan_for(
+    declared: FunctionSignature | ClassShape,
+    code_text: str,
+    qualified_name: str | None = None,
+    has_bom: bool = False,
+) -> FixPlan:
     """Build the code plan for a HAUNTED finding whose declaration is `declared` and whose code is `code_text`."""
     node = element_node(code_text, qualified_name)
     code_shape = shape_of_node(node)
@@ -114,7 +119,11 @@ def plan_for(declared: FunctionSignature | ClassShape, code_text: str, qualified
         subject=element_name,
         differences=tuple(compare_shapes(declared, code_shape)),
     )
-    return code_fix_plan(finding, Pairing(declaration=declaration, element=element), SourceFile(path=CODE_PATH, text=code_text))
+    return code_fix_plan(
+        finding,
+        Pairing(declaration=declaration, element=element),
+        SourceFile(path=CODE_PATH, text=code_text, has_bom=has_bom),
+    )
 
 
 def tag_references(text: str, name: str) -> list[tuple[str | None, str]]:
@@ -296,6 +305,13 @@ def test_the_plan_records_the_finding_the_file_the_base_hash_and_the_diff() -> N
     assert plan.proposal.target_file == CODE_PATH
     assert plan.base_sha256 == content_sha256(code)
     assert plan.proposal.diff.startswith(f"--- a/{CODE_PATH}\n+++ b/{CODE_PATH}\n")
+
+
+def test_a_byte_order_mark_stays_in_the_diff_so_that_the_first_line_matches_the_file() -> None:
+    plan = plan_for(shape("def add(name: str, count: int = 1) -> None: ..."), "def add(name: str) -> None:\n    return None\n", has_bom=True)
+
+    assert "-\ufeffdef add(name: str) -> None:\n" in plan.proposal.diff
+    assert "+\ufeffdef add(name: str, count: int = 1) -> None:\n" in plan.proposal.diff
 
 
 def test_a_forced_verification_failure_is_an_internal_error(monkeypatch: pytest.MonkeyPatch) -> None:
