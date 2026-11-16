@@ -8,8 +8,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 ## Current status
 
 - Slice 1 is done (tasks 1.1 to 1.14). Task 2, the save hook, is done. Its trigger is not yet verified (see Next).
-- Slice 2: tasks 3.1 to 3.11 are done. The Slice 2 spec update is committed as 6024ac0, and its amendment (Requirement 19, wording changes) as 11764b0. Next is task 3.12, the Slice 2 demo, then the Slice 2 mutation run.
-- Tests: 1,230 pass with warnings as errors (last full run, for task 3.11).
+- Slice 2 is done (tasks 3.1 to 3.12), a day ahead of its Nov 16 target. The Slice 2 spec update is committed as 6024ac0, and its amendment (Requirement 19, wording changes) as 11764b0. Its one mutation run (10 faults on the trailing-comment logic) is recorded in the 3.12 log row. Next is Slice 3, task 4.1.
+- Tests: 1,230 pass with warnings as errors (last full run, for task 3.11; the demo and the mutation run changed no test).
 - The root scan reports DEAD only for declarations whose code comes in later tasks (currently twelve: render_signature, render_class, propose_fixes and apply_fix_plan from drift-detector-core, and eight spec-graveyard declarations that have no code yet). Its warnings list is empty.
 - Slice 2 numbering: 3.6 wording, 3.7 `--show-alive`, 3.8 warnings, 3.9 JSON, 3.10 trailing comment tags (new), 3.11 candy comment tags, 3.12 demo.
 - spec-graveyard: requirements final (16 requirements), with design.md and tasks.md written in f3685a2. Implementation starts at its task 1.1. Its task 3.3 needs drift-detector-core task 5.2 (`apply_fix_plan`), and its task 1.2 needs task 3.6 (wording).
@@ -49,7 +49,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 | a960a2b | 3.9 | JSON report: every model field, a `message` after each difference's kind, and the `warnings` list; `--format json` |
 | 97c6521 | Spec | Trailing spec comments (Requirements 3.13, 3.14, 19.6), task 3.10 added, new slice dates, mutation checks once per slice |
 | c63f37c | 3.10 | Trailing comment tags: a comment at the end of a def or class line is a tag, and other trailing comments warn (Requirement 19.6) |
-| pending | 3.11 | candy_ledger uses both tag forms: `add_candy` has a `# spec:` comment above its route decorator and `list_candies` one above its def; the main scan stays ALIVE only |
+| 3c700e4 | 3.11 | candy_ledger uses both tag forms: `add_candy` has a `# spec:` comment above its route decorator and `list_candies` one above its def; the main scan stays ALIVE only |
+| pending | 3.12 | Slice 2 demo checkpoint on temporary copies of candy_ledger (five checks pass). Slice 2 mutation run: 10 faults on the trailing-comment logic, all caught |
 | 6024ac0 | Spec | Slice 2 spec update: plain-language differences, --show-alive, JSON message |
 | ab97dc3 | Spec | spec-graveyard requirements draft (not final) |
 | f3685a2 | Spec | spec-graveyard finalized: requirements (16), design and tasks |
@@ -127,6 +128,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Trailing `# spec:` comments (decided Nov 15). A comment at the end of the `def` or `class` line, including the first line of a multi-line signature, is a tag of that definition (3.13). A comment at the end of any other code line is not a tag. It gets the warning of Requirement 19.6, which puts the file and line in front of the sentence the user gave: "Spec comment at the end of a code line is not a tag. Put it on the def/class line or on its own line above the definition." The warning needs `REQ-` in the comment, as 19.1 does, and names no definition, so it never adds to a DEAD hint. Implemented in task 3.10, see the next bullet.
 - Task 3.10 (implemented): `read_comment_tags` returns the standalone and the trailing `# spec:` comments, with a `trailing` flag. `definition_tags` merges the trailing comment on a `def` or `class` line (3.13), and `attached_comment_line` never attaches a trailing comment. The column is read from the physical line, not from `token.line`, so a comment after a multi-line string is read on its own line. `unattached_comment_warnings` reports each other trailing comment that names `REQ-`, with kind `trailing_comment`, the message of Requirement 19.6, and no definition name, so no DEAD hint changes. The design gained REQ-3.13 and REQ-3.14 on `read_comment_tags`, which the plan had not listed, because the function now reads both kinds. One existing test changed: a comment after code on a non-def line is still not a tag, but it is now read as trailing.
 - Task 3.11 (implemented): `add_candy` carries `# spec: candy-ledger/REQ-1.1` above its route decorator, which is the first decorator, so it attaches. `list_candies` carries `# spec: candy-ledger/REQ-2.1` directly above its `def`, below its route decorator. The other three endpoints keep `@implements`. The second placement is the ordinary one the spec describes, so the example shows only documented forms; the trailing def-line form is covered by tests, not by the example. The main scan stays ALIVE only, with UNTRACED 0 and exit 0 (17.3).
+- Task 3.12 (demo, no code change): the example has no requirement without interfaces, so the UNTRACED step adds Requirement 5 to the temporary copy only, traced by a tag on `_require`. The copy then has one HAUNTED change (`CandyItem.kind` from `str` to `int`), one DEAD (`eat_candy` deleted), one GHOST (`_require` tagged with the mistyped `candy-ledger/REQ-22`), and UNTRACED 1 once the tag for Requirement 5 is removed. The warning check separates the comment of `get_candy` from its def. `get_candy` keeps its decorator tag, so the exit code stays 0, as the demo requires. A comment above a def that carries no other tag would orphan its declaration and change the exit code.
 - Wording (decided by the user): "Became optional" and "Became required" replace "Required status changed". A return annotation's sentence names no function, because its difference's subject is `return`.
 - Task 3.6 (implemented): `report/wording.py` holds the one sentence per kind. The Markdown report lists sentences as bullets in place of the difference table, and `_cell` is gone. The CLI writes the Markdown as UTF-8 bytes to standard output, because a redirected Windows run could not encode the arrow with the locale code page. A subprocess test with stdout redirected to a file covers it.
 - Plain-language sentences come from `report/wording.py`, one per difference kind (the table is in design.md). Names are in backticks, values are plain text, a missing value is `none`, and a declared value and a code value are joined with an arrow.
@@ -190,12 +192,13 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Mutation scripts are in `%TEMP%\revenant_mutation_*.py`. Delete the `revenant_*` files in `%TEMP%` when the work they belong to is done.
 - Mutation harness pattern (`revenant_mutation_33.py`): copy `src`, `tests`, `.kiro` and `examples` to a work folder, run the baseline first (it must pass), then apply one exact text replacement per mutant and run the targeted tests with `PYTHONPATH` set to the work folder's `src`. Check that each search string matches exactly once. Run it in the background and read the results file.
 - Short foreground commands can still be interrupted (`venant> ^C`). Background processes that write to files work. `ExitCode` from `Start-Process` reads back empty, so exit codes are checked through CliRunner tests.
+- PowerShell's `>` redirection re-encodes a native program's output, so a file written that way does not hold the CLI's UTF-8 bytes (the arrow came out as mojibake). To check the bytes of a report on Windows, write it with `cmd /c "... > file"`, which passes the bytes through unchanged. The subprocess tests in `tests/test_cli.py` already do this.
 - The log row for a task shows `pending` until the next commit fills in its hash.
 - Test modules write `# spec:` only inside strings. A real comment in a test module is a tag, and the repository scan would read it.
 
 ## Next
 
-1. Slice 2 (target Nov 16), in order: 3.12 demo. Then one mutation run over Slice 2's changes in `spec_parser/`, `code_scanner/` and `drift/`, which includes task 3.10's trailing-comment code.
+1. Slice 2 is done. Next, Slice 3 (target Nov 18): 4.1 to 4.7, then one mutation run over its changes in `spec_parser/`, `code_scanner/`, `drift/` and `fixes/`. Then one mutation run over Slice 2's changes in `spec_parser/`, `code_scanner/` and `drift/`, which includes task 3.10's trailing-comment code.
 2. Slice 3 (target Nov 18): 4.1 to 4.7, then one mutation run over its changes in those folders and `fixes/`.
 3. Slice 4 (target Nov 19): 5.1 to 5.4, then one mutation run over its changes in those folders and `fixes/`.
 4. Slice 5 (target Nov 20): 6.1 to 6.5, then one mutation run over its changes in those folders and `fixes/`.
@@ -208,3 +211,4 @@ This file is the project memory. Update it in the same commit as each task: add 
 ## Open questions
 
 - Save hook: whether the trigger fires (Next, item 3).
+- candy_ledger has no requirement without interfaces, so the 3.12 demo adds one in its temporary copy. Should the example itself get one? That would need a tag on main and a new expected finding count on the haunted branch (task 6.3).

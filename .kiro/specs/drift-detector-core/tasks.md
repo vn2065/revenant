@@ -177,7 +177,7 @@ Working rules for every task:
   - Update `tests/examples/test_candy_ledger.py` to assert that both tag forms are present.
   - _Requirements: 17.2, 17.3_
 
-- [ ] 3.12 Demo checkpoint for Slice 2
+- [x] 3.12 Demo checkpoint for Slice 2
   - In a temporary copy of candy_ledger: change a model field (HAUNTED), delete a tagged endpoint (DEAD), mistype a tag ID (GHOST), and remove the tags of a requirement without interfaces (UNTRACED 1).
   - Run `revenant scan <copy> --format json` and `--format md`: one finding of each kind, UNTRACED 1, exit 1. The Markdown report shows a sentence for each difference. With `--fail-on GHOST`, the run still exits 1. With `--fail-on HAUNTED` after the HAUNTED change is reverted, it exits 0.
   - Run `revenant scan <copy> --format md --show-alive`: the ALIVE findings appear, and no hidden-count line does.
