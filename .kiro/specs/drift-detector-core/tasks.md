@@ -201,7 +201,7 @@ Working rules for every task:
   - Tests in `tests/fixes/test_unified_diff.py`: header paths are relative; a generated diff passes `git apply --check` in a temporary repository (skipped if git is missing).
   - _Requirements: 11.4_
 
-- [ ] 4.4 Build and verify code-direction proposals
+- [x] 4.4 Build and verify code-direction proposals
   - `fixes/proposals.py`, `code` direction: patch, re-extract, and require equality with the declaration, reporting an `internal` error otherwise; add the rename and removed-parameter notes.
   - Tests in `tests/fixes/test_proposals.py`: each difference kind gets a verified plan; the notes appear for renames and removed parameters; a forced verification failure gives an `internal` error. Property test (Hypothesis): for generated differing shapes, applying the `code` plan makes the code equal the declaration.
   - _Requirements: 11.1, 11.3, 11.5, 11.6, 11.7_

@@ -9,8 +9,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 - Slice 1 is done (tasks 1.1 to 1.14). Task 2, the save hook, is done. Its trigger is not yet verified (see Next).
 - Slice 2 is done (tasks 3.1 to 3.12), a day ahead of its Nov 16 target. The Slice 2 spec update is committed as 6024ac0, and its amendment (Requirement 19, wording changes) as 11764b0. Its one mutation run (10 faults on the trailing-comment logic) is recorded in the 3.12 log row.
-- Slice 3 is in progress. Tasks 4.1 (signature and class rendering), 4.2 (signature and field-line patching) and 4.3 (unified diffs) are done. Next is task 4.4.
-- Tests: 1,294 pass with warnings as errors (last full run, for task 4.3).
+- Slice 3 is in progress. Tasks 4.1 (signature and class rendering), 4.2 (signature and field-line patching), 4.3 (unified diffs) and 4.4 (code proposals) are done. Next is task 4.5.
+- Tests: 1,336 pass with warnings as errors (last full run, for task 4.4).
 - The root scan reports DEAD only for declarations whose code comes in later tasks: `propose_fixes` (task 5.1) and `apply_fix_plan` (task 5.2) from drift-detector-core, and eight spec-graveyard declarations that have no code yet. After task 4.1 the root scan reports ALIVE 78, DEAD 10, GHOST 0 and no warnings.
 - Slice 2 numbering: 3.6 wording, 3.7 `--show-alive`, 3.8 warnings, 3.9 JSON, 3.10 trailing comment tags (new), 3.11 candy comment tags, 3.12 demo.
 - spec-graveyard: requirements final (16 requirements), with design.md and tasks.md written in f3685a2. Implementation starts at its task 1.1. Its task 3.3 needs drift-detector-core task 5.2 (`apply_fix_plan`), and its task 1.2 needs task 3.6 (wording).
@@ -58,7 +58,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 | 11764b0 | Spec | drift-detector-core Requirement 19 (unattached comment warnings) and the wording amendment |
 | b3b3743 | 4.1 | Renderer for signatures and classes (Requirement 16): one-line and wrapped signatures, `/` and `*` markers, Pydantic and dataclass field lines, round-trip property tests |
 | 10fd05c | 4.2 | Signature and field-line patching in Python text (Requirement 11.2): `tokenize` span at bracket depth 0, `async` and indentation kept, comments kept, header compiled, field lines replaced, inserted and deleted |
-| pending | 4.3 | Unified diffs with `a/` and `b/` paths, three lines of context, LF endings and the no-newline marker; `git apply --check` accepts them (Requirement 11.4) |
+| 12e0cb4 | 4.3 | Unified diffs with `a/` and `b/` paths, three lines of context, LF endings and the no-newline marker; `git apply --check` accepts them (Requirement 11.4) |
+| pending | 4.4 | Code-direction proposals (Requirements 11.1 to 11.3, 11.5, 11.6): signature and field-line rewrites, each re-extracted and compared with the declaration, with the rename and unresolved-name notes |
 
 ## Design decisions
 
@@ -151,6 +152,12 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Field lines (task 4.2): `replace_lines` takes 1-based inclusive line numbers, with `last = first - 1` for an insertion and no lines for a deletion. `statement_range` gives a statement's first and last line, decorators included. `statements_own_their_lines` refuses a class body whose statements share a line, so a field patch never rewrites a neighbouring statement (task 4.4 uses it).
 - `content_sha256` hashes the UTF-8 bytes of the LF-normalised text, so a line-ending change alone does not change `FixPlan.base_sha256`. The patch is computed on that text, so the hash should cover that text.
 - Diffs (task 4.3): `unified_diff` runs `difflib` on lines that keep their newline, then adds `\ No newline at end of file` after a line that lacks one, because `difflib` does not add it and git needs it. A path must be relative and use forward slashes, so a Windows path cannot produce a header that `git apply` rejects. The git property test runs 30 examples in every profile, because each example starts git twice; the thorough profile does not raise it.
+- Code proposals (task 4.4): `code_fix_plan(finding, pairing, code_source)` builds the `code` plan. It rewrites a function's signature, or a class's name and field lines, then parses the patched file, finds the same definition by its position (top-level index, then method index inside its class), and requires `compare_shapes` to find no difference. The check runs on the code's own AST, so a plan is never offered unless its extraction matches the declaration. The function is untagged until task 5.1 gives `propose_fixes` both plans.
+- Two refusals that are not the same. `FixError` means the rewritten text failed its check (invalid Python, or a different extraction). That is a Revenant bug, and the engine reports it as an internal error (exit 2). `FixUnavailable` means the layout is one that a code proposal does not rewrite. Nothing failed, so the finding gets a hint and no proposal. A plain class whose declaration has fields is one such layout: making it a model would add a base class or a decorator, which Requirement 11.2 does not allow. Reason: an internal error there would make the whole scan exit 2 for a legitimate HAUNTED finding.
+- Class headers: only the class name changes, because Requirement 11.3 names classes. Bases and decorators are never written. A class name that the rename cannot find on its `class` line is also `FixUnavailable`.
+- Fields: extra fields are deleted. A changed field is replaced by `render_field` in the code's model kind, and its trailing comments are kept. A missing field goes after the last code field, else after the docstring, else before the first statement. If every statement of a class body is an extra field, the last deletion becomes `pass`, so the class stays valid (a property test found this).
+- Notes: the Requirement 11.3 rename note for a function, method or class rename, a parameter rename, and a removed parameter. The module also gets one note for each name the new code uses without defining or importing it (builtins excepted), such as `Field` when the file does not import it. That goes beyond 11.3, because the fix would otherwise break the import without warning.
+- Model kind: the code's own kind (Pydantic or dataclass) is kept, because the kind is not compared in v1.
 
 ### Save hook (task 2)
 
@@ -187,6 +194,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 - A `# spec:` comment that names `REQ-` but attaches to no definition is a warning (Requirement 19), not a tag. A `# spec:` comment at the end of a code line other than a `def` or `class` line is not a tag. It gets the warning of Requirement 19.6.
 - A definition outside the module body (nested in a function or class, or inside an `if`, `try` or `with` block) is not an element, so its tags have no effect. A `# spec:` comment on or above such a definition still attaches to it, so it gets no warning. Kept as a documented limit (decided Nov 15).
 - Two GHOST findings for the same reference on two same-named elements in one file share an ID, because the ID has no line number. Duplicate names in one module are rare.
+- A plain class whose declaration has fields gets no code proposal, because a proposal would have to add a base class or a decorator (Requirement 11.2). The finding's hint says so. The `spec` proposal (task 5.1) is the way to fix it.
+- A class whose body shares a line with its header gets no code proposal when its fields must change.
 
 ## Example project (examples/candy_ledger)
 
@@ -207,10 +216,12 @@ This file is the project memory. Update it in the same commit as each task: add 
 - PowerShell's `>` redirection re-encodes a native program's output, so a file written that way does not hold the CLI's UTF-8 bytes (the arrow came out as mojibake). To check the bytes of a report on Windows, write it with `cmd /c "... > file"`, which passes the bytes through unchanged. The subprocess tests in `tests/test_cli.py` already do this.
 - The log row for a task shows `pending` until the next commit fills in its hash.
 - Test modules write `# spec:` only inside strings. A real comment in a test module is a tag, and the repository scan would read it.
+- Piping `git archive` into `tar` corrupts the archive on this machine. Write it with `git archive --format=tar --output=<file> HEAD`, then extract it with `tar -xf <file> -C <folder>`.
+- To test a commit's exact state while other work is uncommitted, extract HEAD into a folder under `$env:TEMP`, copy in the task's files, and run pytest there with `PYTHONPATH` set to that folder's `src`. Check `revenant.__file__` first.
 
 ## Next
 
-1. Slice 3 (tasks 4.4 to 4.7). After 4.7, one mutation run over the changes it made in `spec_parser/`, `code_scanner/`, `drift/` and `fixes/`, recorded in the 4.7 row.
+1. Slice 3 (tasks 4.5 to 4.7). After 4.7, one mutation run over the changes it made in `spec_parser/`, `code_scanner/`, `drift/` and `fixes/`, recorded in the 4.7 row.
 2. Slice 4 (tasks 5.1 to 5.4). After 5.4, one mutation run over its changes in those folders, recorded in the 5.4 row.
 3. Slice 5 (tasks 6.1 to 6.5). No mutation run unless a task changes a detection-path folder.
 4. spec-graveyard, Nov 20 to 22, static mode first. Its design and tasks are written (f3685a2), and its implementation starts at task 1.1.
