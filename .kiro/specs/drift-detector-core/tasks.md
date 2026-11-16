@@ -191,7 +191,7 @@ Working rules for every task:
   - Property test in `tests/code_scanner/test_rendering.py` (Hypothesis): for generated signatures and class shapes, `extract(render(shape)) == shape`.
   - _Requirements: 16.1, 16.2_
 
-- [ ] 4.2 Patch signatures and fields in Python text
+- [x] 4.2 Patch signatures and fields in Python text
   - `fixes/source_patching.py`: find the signature span with `tokenize` at bracket depth 0, replace it, and keep indentation and `async`; replace, insert and delete field lines.
   - Tests in `tests/fixes/test_source_patching.py`: multi-line signatures; a return annotation containing `:` inside brackets; decorators and the docstring are unchanged. Property test (Hypothesis): every line outside the patched span is identical before and after.
   - _Requirements: 11.2_

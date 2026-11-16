@@ -9,8 +9,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 - Slice 1 is done (tasks 1.1 to 1.14). Task 2, the save hook, is done. Its trigger is not yet verified (see Next).
 - Slice 2 is done (tasks 3.1 to 3.12), a day ahead of its Nov 16 target. The Slice 2 spec update is committed as 6024ac0, and its amendment (Requirement 19, wording changes) as 11764b0. Its one mutation run (10 faults on the trailing-comment logic) is recorded in the 3.12 log row.
-- Slice 3 is in progress. Task 4.1 (signature and class rendering) is done. Next is task 4.2.
-- Tests: 1,247 pass with warnings as errors (last full run, for task 4.1).
+- Slice 3 is in progress. Tasks 4.1 (signature and class rendering) and 4.2 (signature and field-line patching) are done. Next is task 4.3.
+- Tests: 1,277 pass with warnings as errors (last full run, for task 4.2).
 - The root scan reports DEAD only for declarations whose code comes in later tasks: `propose_fixes` (task 5.1) and `apply_fix_plan` (task 5.2) from drift-detector-core, and eight spec-graveyard declarations that have no code yet. After task 4.1 the root scan reports ALIVE 78, DEAD 10, GHOST 0 and no warnings.
 - Slice 2 numbering: 3.6 wording, 3.7 `--show-alive`, 3.8 warnings, 3.9 JSON, 3.10 trailing comment tags (new), 3.11 candy comment tags, 3.12 demo.
 - spec-graveyard: requirements final (16 requirements), with design.md and tasks.md written in f3685a2. Implementation starts at its task 1.1. Its task 3.3 needs drift-detector-core task 5.2 (`apply_fix_plan`), and its task 1.2 needs task 3.6 (wording).
@@ -56,7 +56,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 | ab97dc3 | Spec | spec-graveyard requirements draft (not final) |
 | f3685a2 | Spec | spec-graveyard finalized: requirements (16), design and tasks |
 | 11764b0 | Spec | drift-detector-core Requirement 19 (unattached comment warnings) and the wording amendment |
-| pending | 4.1 | Renderer for signatures and classes (Requirement 16): one-line and wrapped signatures, `/` and `*` markers, Pydantic and dataclass field lines, round-trip property tests |
+| b3b3743 | 4.1 | Renderer for signatures and classes (Requirement 16): one-line and wrapped signatures, `/` and `*` markers, Pydantic and dataclass field lines, round-trip property tests |
+| pending | 4.2 | Signature and field-line patching in Python text (Requirement 11.2): `tokenize` span at bracket depth 0, `async` and indentation kept, comments kept, header compiled, field lines replaced, inserted and deleted |
 
 ## Design decisions
 
@@ -145,6 +146,9 @@ This file is the project memory. Update it in the same commit as each task: add 
 ### Fixes (Slices 3 and 4)
 
 - Rendering (task 4.1): `render_signature` and `render_class` are the design's two functions. A signature wraps when its line, with the indent, is longer than 88 characters: one parameter per line with a trailing comma. `render_field` is public and untagged, because the code fix writes field lines with it (task 4.4). The renderer adds no imports, so a rendered `Field(...)`, `field(...)` or annotation can name something the module does not import. Task 4.4 must note that case rather than add an import, because Requirement 11.2 limits code fixes to signature and field lines.
+- Source patching (task 4.2): the signature span runs from `def` to the colon at bracket depth 0, found with `tokenize`. An `async` before `def` stays, and a colon inside brackets does not end the span. Comments inside the old signature move to the end of the new first line. Reason: a `# spec:` tag on the first line of a multi-line signature would otherwise disappear, and the rescanned finding would turn DEAD or GHOST, which 11.5 forbids. A replacement must be one `def` header, and it is compiled as well as parsed, because `ast.parse` accepts a repeated parameter name that only the compiler rejects. The caller writes the indentation of continuation lines; the function does not reindent them.
+- Field lines (task 4.2): `replace_lines` takes 1-based inclusive line numbers, with `last = first - 1` for an insertion and no lines for a deletion. `statement_range` gives a statement's first and last line, decorators included. `statements_own_their_lines` refuses a class body whose statements share a line, so a field patch never rewrites a neighbouring statement (task 4.4 uses it).
+- `content_sha256` hashes the UTF-8 bytes of the LF-normalised text, so a line-ending change alone does not change `FixPlan.base_sha256`. The patch is computed on that text, so the hash should cover that text.
 
 ### Save hook (task 2)
 
@@ -204,7 +208,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 ## Next
 
-1. Slice 3 (tasks 4.2 to 4.7). After 4.7, one mutation run over the changes it made in `spec_parser/`, `code_scanner/`, `drift/` and `fixes/`, recorded in the 4.7 row.
+1. Slice 3 (tasks 4.3 to 4.7). After 4.7, one mutation run over the changes it made in `spec_parser/`, `code_scanner/`, `drift/` and `fixes/`, recorded in the 4.7 row.
 2. Slice 4 (tasks 5.1 to 5.4). After 5.4, one mutation run over its changes in those folders, recorded in the 5.4 row.
 3. Slice 5 (tasks 6.1 to 6.5). No mutation run unless a task changes a detection-path folder.
 4. spec-graveyard, Nov 20 to 22, static mode first. Its design and tasks are written (f3685a2), and its implementation starts at task 1.1.
