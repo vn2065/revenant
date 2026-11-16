@@ -8,12 +8,13 @@ This file is the project memory. Update it in the same commit as each task: add 
 ## Current status
 
 - Slice 1 is done (tasks 1.1 to 1.14). Task 2, the save hook, is done. Its trigger is not yet verified (see Next).
-- Slice 2 is done (tasks 3.1 to 3.12), a day ahead of its Nov 16 target. The Slice 2 spec update is committed as 6024ac0, and its amendment (Requirement 19, wording changes) as 11764b0. Its one mutation run (10 faults on the trailing-comment logic) is recorded in the 3.12 log row. Next is Slice 3, task 4.1.
-- Tests: 1,230 pass with warnings as errors (last full run, for task 3.11; the demo and the mutation run changed no test).
-- The root scan reports DEAD only for declarations whose code comes in later tasks (currently twelve: render_signature, render_class, propose_fixes and apply_fix_plan from drift-detector-core, and eight spec-graveyard declarations that have no code yet). Its warnings list is empty.
+- Slice 2 is done (tasks 3.1 to 3.12), a day ahead of its Nov 16 target. The Slice 2 spec update is committed as 6024ac0, and its amendment (Requirement 19, wording changes) as 11764b0. Its one mutation run (10 faults on the trailing-comment logic) is recorded in the 3.12 log row.
+- Slice 3 is in progress. Task 4.1 (signature and class rendering) is done. Next is task 4.2.
+- Tests: 1,247 pass with warnings as errors (last full run, for task 4.1).
+- The root scan reports DEAD only for declarations whose code comes in later tasks: `propose_fixes` (task 5.1) and `apply_fix_plan` (task 5.2) from drift-detector-core, and eight spec-graveyard declarations that have no code yet. After task 4.1 the root scan reports ALIVE 78, DEAD 10, GHOST 0 and no warnings.
 - Slice 2 numbering: 3.6 wording, 3.7 `--show-alive`, 3.8 warnings, 3.9 JSON, 3.10 trailing comment tags (new), 3.11 candy comment tags, 3.12 demo.
 - spec-graveyard: requirements final (16 requirements), with design.md and tasks.md written in f3685a2. Implementation starts at its task 1.1. Its task 3.3 needs drift-detector-core task 5.2 (`apply_fix_plan`), and its task 1.2 needs task 3.6 (wording).
-- Not started: Slices 3 to 5 (tasks 4.x to 6.x). The plan from Nov 15: Slice 2 closes Nov 16, Slice 3 Nov 18, Slice 4 Nov 19 and Slice 5 Nov 20. spec-graveyard runs Nov 20 to 22, static mode first. A minimal "contracts" spec runs Nov 23 to 24. The Kiro Crew App is deferred unless time remains.
+- Slices 4 and 5 (tasks 5.1 to 6.5) are not started. The user asked on Nov 15 to finish Slices 3 to 5 that day, instead of the Nov 18 to 20 targets. spec-graveyard runs Nov 20 to 22, static mode first. A minimal "contracts" spec runs Nov 23 to 24. The Kiro Crew App is deferred unless time remains.
 
 ## Task log
 
@@ -50,11 +51,12 @@ This file is the project memory. Update it in the same commit as each task: add 
 | 97c6521 | Spec | Trailing spec comments (Requirements 3.13, 3.14, 19.6), task 3.10 added, new slice dates, mutation checks once per slice |
 | c63f37c | 3.10 | Trailing comment tags: a comment at the end of a def or class line is a tag, and other trailing comments warn (Requirement 19.6) |
 | 3c700e4 | 3.11 | candy_ledger uses both tag forms: `add_candy` has a `# spec:` comment above its route decorator and `list_candies` one above its def; the main scan stays ALIVE only |
-| pending | 3.12 | Slice 2 demo checkpoint on temporary copies of candy_ledger (five checks pass). Slice 2 mutation run: 10 faults on the trailing-comment logic, all caught |
+| 134cc02 | 3.12 | Slice 2 demo checkpoint on temporary copies of candy_ledger (five checks pass). Slice 2 mutation run: 10 faults on the trailing-comment logic, all caught |
 | 6024ac0 | Spec | Slice 2 spec update: plain-language differences, --show-alive, JSON message |
 | ab97dc3 | Spec | spec-graveyard requirements draft (not final) |
 | f3685a2 | Spec | spec-graveyard finalized: requirements (16), design and tasks |
 | 11764b0 | Spec | drift-detector-core Requirement 19 (unattached comment warnings) and the wording amendment |
+| pending | 4.1 | Renderer for signatures and classes (Requirement 16): one-line and wrapped signatures, `/` and `*` markers, Pydantic and dataclass field lines, round-trip property tests |
 
 ## Design decisions
 
@@ -71,7 +73,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 - `revenant fix` has no separate apply command. `--apply` writes the change.
 - Diffs are shown for HAUNTED findings only. DEAD and GHOST findings get a one-line hint.
 - Requirement scope: the scan benchmark, spec-markdown rendering, a committed JSON Schema file and cross-OS identical output are in drift-detector-hardening, not in the core spec.
-- Slice target dates: Slice 1 Nov 11, Slice 2 Nov 16, Slice 3 Nov 18, Slice 4 Nov 19, Slice 5 Nov 20.
+- Slice target dates: Slice 1 Nov 11, Slice 2 Nov 16, Slice 3 Nov 18, Slice 4 Nov 19, Slice 5 Nov 20. On Nov 15 the user asked for Slices 3 to 5 to be done that day, so those targets no longer apply.
 - Python 3.11, not 3.12. `enum.StrEnum` needs 3.11, and the machine has Python 3.11.2 installed. Python 3.12's tokenize splits f-strings into several tokens, so tag reading must handle both forms.
 - Build with hatchling. Runtime dependencies: pydantic 2.x and typer. Dev extra: pytest, hypothesis, fastapi. pytest runs with `--import-mode=importlib` and `filterwarnings=error`. The thorough Hypothesis profile (2,000 examples) is registered in `tests/conftest.py`.
 
@@ -140,6 +142,10 @@ This file is the project memory. Update it in the same commit as each task: add 
 - `--fail-on` is case-insensitive. Unknown or empty values are usage errors (exit 2). Errors go to stderr and into the Markdown report. A scan never writes files.
 - `fix` gets a `--path` option, which the design adds, so tests and the demo can target `examples/candy_ledger` from the repository root.
 
+### Fixes (Slices 3 and 4)
+
+- Rendering (task 4.1): `render_signature` and `render_class` are the design's two functions. A signature wraps when its line, with the indent, is longer than 88 characters: one parameter per line with a trailing comma. `render_field` is public and untagged, because the code fix writes field lines with it (task 4.4). The renderer adds no imports, so a rendered `Field(...)`, `field(...)` or annotation can name something the module does not import. Task 4.4 must note that case rather than add an import, because Requirement 11.2 limits code fixes to signature and field lines.
+
 ### Save hook (task 2)
 
 - `.kiro/hooks/revenant-scan-on-save.json` was created with the `createHook` tool. It runs on PostFileSave for `.py` files and for spec markdown. Its command prints the summary table, the UNTRACED line and any error lines, and always exits 0. A non-zero exit would be a silent failure in Kiro and would hide the summary.
@@ -198,15 +204,14 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 ## Next
 
-1. Slice 2 is done. Next, Slice 3 (target Nov 18): 4.1 to 4.7, then one mutation run over its changes in `spec_parser/`, `code_scanner/`, `drift/` and `fixes/`. Then one mutation run over Slice 2's changes in `spec_parser/`, `code_scanner/` and `drift/`, which includes task 3.10's trailing-comment code.
-2. Slice 3 (target Nov 18): 4.1 to 4.7, then one mutation run over its changes in those folders and `fixes/`.
-3. Slice 4 (target Nov 19): 5.1 to 5.4, then one mutation run over its changes in those folders and `fixes/`.
-4. Slice 5 (target Nov 20): 6.1 to 6.5, then one mutation run over its changes in those folders and `fixes/`.
-5. spec-graveyard, Nov 20 to 22, static mode first. Its design and tasks are written (f3685a2), and its implementation starts at task 1.1.
-6. A minimal "contracts" spec, Nov 23 to 24.
-7. The Kiro Crew App is deferred unless time remains.
-8. At the next session start, save a `.py` file and check that the save hook shows the summary. If it does not, switch the hook to an agent action.
-9. When spec-graveyard adds dependencies, add their one-line justifications to tech.md.
+1. Slice 3 (tasks 4.2 to 4.7). After 4.7, one mutation run over the changes it made in `spec_parser/`, `code_scanner/`, `drift/` and `fixes/`, recorded in the 4.7 row.
+2. Slice 4 (tasks 5.1 to 5.4). After 5.4, one mutation run over its changes in those folders, recorded in the 5.4 row.
+3. Slice 5 (tasks 6.1 to 6.5). No mutation run unless a task changes a detection-path folder.
+4. spec-graveyard, Nov 20 to 22, static mode first. Its design and tasks are written (f3685a2), and its implementation starts at task 1.1.
+5. A minimal "contracts" spec, Nov 23 to 24.
+6. The Kiro Crew App is deferred unless time remains.
+7. At the next session start, save a `.py` file and check that the save hook shows the summary. If it does not, switch the hook to an agent action.
+8. When spec-graveyard adds dependencies, add their one-line justifications to tech.md.
 
 ## Open questions
 

@@ -186,7 +186,7 @@ Working rules for every task:
 
 - [ ] 4. Slice 3 (target: Nov 18): code-direction fixes with verification
 
-- [ ] 4.1 Render signatures and classes
+- [x] 4.1 Render signatures and classes
   - `code_scanner/rendering.py`: one-line and wrapped signatures, `/` and `*` markers, and field lines for Pydantic models and dataclasses.
   - Property test in `tests/code_scanner/test_rendering.py` (Hypothesis): for generated signatures and class shapes, `extract(render(shape)) == shape`.
   - _Requirements: 16.1, 16.2_
