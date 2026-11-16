@@ -172,7 +172,7 @@ Working rules for every task:
   - No mutation run in this task. Slice 2 closes with one run after it (see the working rules).
   - _Requirements: 3.13, 3.14, 19.6_
 
-- [ ] 3.11 Add comment tags to candy_ledger
+- [x] 3.11 Add comment tags to candy_ledger
   - Switch two endpoints to the `# spec:` form, one placed above its route decorator. The scan must stay ALIVE only, with UNTRACED 0.
   - Update `tests/examples/test_candy_ledger.py` to assert that both tag forms are present.
   - _Requirements: 17.2, 17.3_

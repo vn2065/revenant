@@ -15,15 +15,15 @@ def _require(name: str) -> CandyItem:
     return LEDGER[name]
 
 
+# spec: candy-ledger/REQ-1.1
 @app.post("/candies", status_code=201)
-@implements("candy-ledger/REQ-1.1")
 def add_candy(item: CandyItem) -> CandyItem:
     LEDGER[item.name] = item
     return item
 
 
 @app.get("/candies")
-@implements("candy-ledger/REQ-2.1")
+# spec: candy-ledger/REQ-2.1
 def list_candies() -> list[CandyItem]:
     return list(LEDGER.values())
 

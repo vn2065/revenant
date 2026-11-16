@@ -1,3 +1,4 @@
+import ast
 import shutil
 import sys
 from pathlib import Path
@@ -6,6 +7,7 @@ import pytest
 from typer.testing import CliRunner
 
 from revenant.cli import app as cli
+from revenant.code_scanner.tags import attached_comment_tag, read_comment_tags, read_implements_imports, read_implements_tags
 from revenant.engine import scan_project
 from revenant.models import Status
 
@@ -54,3 +56,16 @@ def test_the_application_lists_every_endpoint(monkeypatch: pytest.MonkeyPatch) -
     paths = app.openapi()["paths"]
 
     assert {path: set(methods) for path, methods in paths.items()} == {path: set(methods) for path, methods in ENDPOINTS.items()}
+
+
+def test_the_example_uses_both_tag_forms_on_different_endpoints() -> None:
+    routes = (EXAMPLE / "candy_ledger" / "routes.py").read_text(encoding="utf-8")
+    module = ast.parse(routes)
+    imports = read_implements_imports(module)
+    comments = read_comment_tags(routes, "candy_ledger/routes.py")
+    endpoints = [node for node in module.body if isinstance(node, ast.FunctionDef)]
+    by_decorator = {node.name for node in endpoints if read_implements_tags(node.decorator_list, imports, "candy_ledger/routes.py").references}
+    by_comment = {node.name for node in endpoints if attached_comment_tag(node, comments) is not None}
+
+    assert by_comment == {"add_candy", "list_candies"}
+    assert by_decorator == {"get_candy", "eat_candy", "stock_summary"}
