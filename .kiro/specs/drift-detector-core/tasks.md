@@ -247,7 +247,7 @@ Working rules for every task:
   - On the main branch, write `examples/candy_ledger/SEEDED_DRIFT.md` listing the four drifts to be seeded on `haunted` and the finding ID, status and severity each must produce.
   - _Requirements: 17.6_
 
-- [ ] 6.2 Create the haunted branch
+- [x] 6.2 Create the haunted branch
   - Create `haunted` from main and, inside `examples/candy_ledger/` only, seed exactly one signature drift, one schema drift, one dead interface and one ghost tag, as listed in `SEEDED_DRIFT.md`. Commit on `haunted`, then switch back to main.
   - Check with `git diff --stat main haunted` that only `examples/candy_ledger/` differs.
   - Whenever main gets new commits later, rebase `haunted` onto main so the branch still differs only by the seeded drift.
