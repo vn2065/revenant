@@ -10,8 +10,9 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Slice 1 is done (tasks 1.1 to 1.14). Task 2, the save hook, is done. Its trigger is not yet verified (see Next).
 - Slice 2 is done (tasks 3.1 to 3.12), a day ahead of its Nov 16 target. The Slice 2 spec update is committed as 6024ac0, and its amendment (Requirement 19, wording changes) as 11764b0. Its one mutation run (10 faults on the trailing-comment logic) is recorded in the 3.12 log row.
 - Slice 3 is done (tasks 4.1 to 4.7). Its demo ran on a temporary copy of candy_ledger, and its mutation run over `code_scanner/` and `fixes/` caught all 12 faults.
-- Slice 4 is done (tasks 5.1 to 5.4). `revenant fix` offers both directions and writes them with `--apply`. Its demo fixed one signature drift from the spec side and one schema drift from the code side, and the rescan was ALIVE only with exit 0. Its mutation run over `fixes/` caught all 12 faults. Next is Slice 5, task 6.1.
-- Tests: 1,375 pass with warnings as errors (last full run, for task 5.4).
+- Slice 4 is done (tasks 5.1 to 5.4). `revenant fix` offers both directions and writes them with `--apply`. Its demo fixed one signature drift from the spec side and one schema drift from the code side, and the rescan was ALIVE only with exit 0. Its mutation run over `fixes/` caught all 12 faults.
+- Slice 5 is in progress. Task 6.1 (`examples/candy_ledger/SEEDED_DRIFT.md`, on main) is done. Next is task 6.2: the `haunted` branch seeds the four drifts listed there.
+- Tests: 1,375 pass with warnings as errors (last full run, for task 5.4; task 6.1 changed no code).
 - The root scan reports DEAD only for declarations whose code comes in later tasks: `propose_fixes` (task 5.1) and `apply_fix_plan` (task 5.2) from drift-detector-core, and eight spec-graveyard declarations that have no code yet. After task 4.5 the root scan reports ALIVE 78, HAUNTED 0, DEAD 10, GHOST 0 and no warnings.
 - Slice 2 numbering: 3.6 wording, 3.7 `--show-alive`, 3.8 warnings, 3.9 JSON, 3.10 trailing comment tags (new), 3.11 candy comment tags, 3.12 demo.
 - spec-graveyard: requirements final (16 requirements), with design.md and tasks.md written in f3685a2. Implementation starts at its task 1.1. Its task 3.3 needs drift-detector-core task 5.2 (`apply_fix_plan`), and its task 1.2 needs task 3.6 (wording).
@@ -65,7 +66,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 | 9489f08 | 4.7 | Slice 3 demo on a temporary copy of candy_ledger: a changed default gave one HAUNTED finding, the printed fix applied with git, and the rescan was ALIVE only with exit 0. Slice 3 mutation run over `code_scanner/` and `fixes/`: 12 faults, all caught, and the unmodified copy passed |
 | 4dd2e2e | 5.2 | Applying a fix plan (Requirements 12.3, 12.4): the base hash must still match, the BOM and line endings come back, the write goes through a temporary file and `os.replace`; mixed line endings are refused |
 | d35b6da | 5.3 | `revenant fix --direction spec|code [--apply]`: both directions print; `--apply` writes the plan and prints the changed path; exit 0 on success and 2 on a tool error. Nothing is written without `--apply` (Requirements 12.1, 12.2, 12.3, 12.5) |
-| pending | 5.4 | Slice 4 demo on a temporary copy of candy_ledger with two drifts: the signature drift was fixed from the spec side and the schema drift from the code side, both with `--apply`; the rescan was ALIVE only with exit 0. Slice 4 mutation run over `fixes/`: 12 faults. The first run caught 11 and missed one (the spec plan's verification), so a forced-failure test was added, and the rerun caught 12 |
+| pending | 6.1 | `examples/candy_ledger/SEEDED_DRIFT.md` on main: the four drifts for the haunted branch, with the finding ID, status and severity each must produce (Requirement 17.6) |
+| d5517f9 | 5.4 | Slice 4 demo on a temporary copy of candy_ledger with two drifts: the signature drift was fixed from the spec side and the schema drift from the code side, both with `--apply`; the rescan was ALIVE only with exit 0. Slice 4 mutation run over `fixes/`: 12 faults. The first run caught 11 and missed one (the spec plan's verification), so a forced-failure test was added, and the rerun caught 12 |
 | ee35503 | 5.1 | Spec-direction proposals (Requirements 11.1, 11.5, 11.6): `spec_fix_plan` rewrites the declaration's block in design.md and splices it back; `propose_fixes` returns both plans; the engine attaches both to each HAUNTED finding. The design's fix block is split by requirement |
 | dc50ae0 | 4.6 | `revenant fix FINDING_ID --direction code [--path PATH]`: a fresh scan, then the header, the notes and the diff, exit 0. An unknown ID, a finding that is not HAUNTED, a missing proposal or a scan error exits 2 with the reason on stderr (Requirements 12.1, 12.2, 12.5). The diff keeps a file's BOM |
 
@@ -239,7 +241,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 ## Next
 
-1. Slice 5 (tasks 6.1 to 6.5). No mutation run unless a task changes a detection-path folder.
+1. Slice 5 (tasks 6.2 to 6.5). No mutation run unless a task changes a detection-path folder. The `haunted` branch must be rebased onto main whenever main gets new commits, so that it still differs only in `examples/candy_ledger/`.
 2. Slice 4 (tasks 5.1 to 5.4). After 5.4, one mutation run over its changes in those folders, recorded in the 5.4 row.
 3. Slice 5 (tasks 6.1 to 6.5). No mutation run unless a task changes a detection-path folder.
 4. spec-graveyard, Nov 20 to 22, static mode first. Its design and tasks are written (f3685a2), and its implementation starts at task 1.1.

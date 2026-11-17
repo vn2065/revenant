@@ -243,7 +243,7 @@ Working rules for every task:
 
 - [ ] 6. Slice 5 (target: Nov 20): haunted branch, seeded drift, end-to-end tests, remaining property tests
 
-- [ ] 6.1 Write SEEDED_DRIFT.md
+- [x] 6.1 Write SEEDED_DRIFT.md
   - On the main branch, write `examples/candy_ledger/SEEDED_DRIFT.md` listing the four drifts to be seeded on `haunted` and the finding ID, status and severity each must produce.
   - _Requirements: 17.6_
 
