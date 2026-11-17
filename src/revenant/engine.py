@@ -6,9 +6,9 @@ partial findings could mislead, since a spec that failed to parse would turn eve
 pointing at it into a GHOST. Otherwise each spec is paired with the code. Paired declarations
 get ALIVE or HAUNTED findings, unpaired declarations get DEAD findings, and traced requirements
 that have no declaration get ALIVE findings. Requirements that nothing reaches are counted as
-UNTRACED. Each HAUNTED finding gets its `code` proposal, which the proposal module checks before
-it is attached. If a proposal fails its own check, the scan reports an internal error instead.
-Findings are sorted by spec, requirement number, name and place.
+UNTRACED. Each HAUNTED finding gets its code and spec proposals, which the fix modules check
+before they are attached. If a proposal fails its own check, the scan reports an internal error
+instead. Findings are sorted by spec, requirement number, name and place.
 """
 
 from pathlib import Path
@@ -18,7 +18,7 @@ from revenant.code_scanner.source_scanner import scan_source, unattached_comment
 from revenant.drift.findings import dead_findings, mention_unattached_comments, paired_finding, requirement_findings
 from revenant.drift.linking import ambiguous_reference_errors, ghost_findings, requirement_sort_key, spec_index
 from revenant.drift.pairing import pair_declarations
-from revenant.fixes.proposals import FixError, FixUnavailable, code_fix_plan
+from revenant.fixes.proposals import FixError, FixUnavailable, propose_fixes
 from revenant.models import (
     Direction,
     ErrorKind,
@@ -33,7 +33,7 @@ from revenant.models import (
     Status,
     Summary,
 )
-from revenant.project import discover_python_files, read_source_file
+from revenant.project import discover_python_files, read_source_file, read_spec_file
 from revenant.runtime import implements
 from revenant.spec_parser.spec_loader import load_specs
 
@@ -84,7 +84,7 @@ def scan_project(project_root: Path) -> ScanResult:
     findings = mention_unattached_comments(findings, sorted(warnings, key=_warning_order))
     findings.sort(key=_finding_order)
     haunted = {finding.id: pairing for finding, pairing in paired if finding.status is Status.HAUNTED}
-    findings, plans, problems = _attach_code_proposals(findings, haunted, sources)
+    findings, plans, problems = _attach_proposals(findings, haunted, sources, project_root)
     if problems:
         return _errors_only(problems, warnings)
     summary = Summary(
@@ -115,42 +115,55 @@ def find_fix_plan(result: ScanResult, finding_id: str, direction: Direction) -> 
     return None
 
 
-def _attach_code_proposals(
+def _attach_proposals(
     findings: list[Finding],
     haunted: dict[str, Pairing],
     sources: dict[str, SourceFile],
+    project_root: Path,
 ) -> tuple[list[Finding], list[FixPlan], list[ScanError]]:
-    """Return the findings with the `code` proposal of each HAUNTED finding, the plans, and any internal errors.
+    """Return the findings with the proposals of each HAUNTED finding, the plans, and any internal errors.
 
-    Only HAUNTED findings get a proposal (Requirement 11.7). A layout that the proposal does not
-    rewrite gets a hint in place of one. A proposal that fails its own check is an internal error,
-    and the caller then reports errors only.
+    Only HAUNTED findings get proposals (Requirement 11.7). A layout that a proposal does not
+    rewrite gets a hint in place of its proposals. A proposal that fails its own check is an internal
+    error, and the caller then reports errors only.
     """
     attached: list[Finding] = []
     plans: list[FixPlan] = []
     problems: list[ScanError] = []
+    designs: dict[str, SourceFile] = {}
     for finding in findings:
         pairing = haunted.get(finding.id)
         if pairing is None or pairing.element is None:
             attached.append(finding)
             continue
         try:
-            plan = code_fix_plan(finding, pairing, sources[pairing.element.file])
+            design = _design_source(project_root, pairing.declaration.location.file, designs)
+            code_plan, spec_plan = propose_fixes(finding, pairing, design, sources[pairing.element.file])
         except FixUnavailable as unavailable:
-            attached.append(finding.model_copy(update={"hint": f"No code proposal: {unavailable}"}))
+            attached.append(finding.model_copy(update={"hint": str(unavailable)}))
         except FixError as error:
             problems.append(
                 ScanError(
                     kind=ErrorKind.INTERNAL,
-                    message=f"The code proposal for `{finding.id}` failed its own check, so it is not offered. This is a Revenant bug: {error}",
+                    message=f"The proposals for `{finding.id}` failed their own check, so they are not offered. This is a Revenant bug: {error}",
                     location=pairing.element.location,
                 )
             )
             attached.append(finding)
         else:
-            plans.append(plan)
-            attached.append(finding.model_copy(update={"fixes": (plan.proposal,)}))
+            plans.extend((code_plan, spec_plan))
+            attached.append(finding.model_copy(update={"fixes": (code_plan.proposal, spec_plan.proposal)}))
     return attached, plans, problems
+
+
+def _design_source(project_root: Path, relative_path: str, cache: dict[str, SourceFile]) -> SourceFile:
+    """Return the spec file that holds a declaration, read once per scan."""
+    if relative_path not in cache:
+        source = read_spec_file(project_root, relative_path)
+        if isinstance(source, ScanError):
+            raise FixError(f"the spec file {relative_path} could not be read again: {source.message}")
+        cache[relative_path] = source
+    return cache[relative_path]
 
 
 def _errors_only(errors: list[ScanError], warnings: list[ScanWarning]) -> ScanResult:

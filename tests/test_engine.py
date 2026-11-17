@@ -327,17 +327,39 @@ def test_a_trailing_tag_on_a_def_line_pairs_its_declaration_with_no_warning(cand
 CHANGED_DEFAULT_CODE = 'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\ndef add_candy(name: str, count: int = 10) -> None:\n    pass\n'
 
 
-def test_a_haunted_finding_carries_one_code_proposal_and_its_plan(candy_project) -> None:  # type: ignore[no-untyped-def]
+def test_a_haunted_finding_carries_a_code_and_a_spec_proposal_with_their_plans(candy_project) -> None:  # type: ignore[no-untyped-def]
     result = scan_project(candy_project(code=CHANGED_DEFAULT_CODE))
 
     (finding,) = result.report.findings
-    (proposal,) = finding.fixes
-    assert proposal.direction is Direction.CODE
-    assert proposal.target_file == "candy_ledger/routes.py"
-    plan = find_fix_plan(result, finding.id, Direction.CODE)
-    assert plan is not None and plan.proposal == proposal
-    assert "def add_candy(name: str, count: int = 1) -> None:" in plan.patched_text
-    assert result.fix_plans == (plan,)
+    code_proposal, spec_proposal = finding.fixes
+    assert code_proposal.direction is Direction.CODE
+    assert code_proposal.target_file == "candy_ledger/routes.py"
+    assert spec_proposal.direction is Direction.SPEC
+    assert spec_proposal.target_file == ".kiro/specs/candy-ledger/design.md"
+    code_plan = find_fix_plan(result, finding.id, Direction.CODE)
+    spec_plan = find_fix_plan(result, finding.id, Direction.SPEC)
+    assert code_plan is not None and code_plan.proposal == code_proposal
+    assert spec_plan is not None and spec_plan.proposal == spec_proposal
+    assert "def add_candy(name: str, count: int = 1) -> None:" in code_plan.patched_text
+    assert "def add_candy(name: str, count: int = 10) -> None:" in spec_plan.patched_text
+    assert result.fix_plans == (code_plan, spec_plan)
+
+
+RENAMED_CODE = 'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\ndef add(name: str, count: int = 1) -> None:\n    pass\n'
+
+
+def test_a_rename_taken_from_the_spec_proposal_gives_an_alive_finding_with_the_new_id(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=RENAMED_CODE)
+    result = scan_project(root)
+    (finding,) = result.report.findings
+    assert finding.status is Status.HAUNTED
+    spec_plan = find_fix_plan(result, finding.id, Direction.SPEC)
+    assert spec_plan is not None
+
+    (root / ".kiro/specs/candy-ledger/design.md").write_text(spec_plan.patched_text, encoding="utf-8")
+
+    rescanned = scan_project(root).report
+    assert [(item.status, item.id) for item in rescanned.findings] == [(Status.ALIVE, "candy-ledger/REQ-2.1/add")]
 
 
 def test_only_haunted_findings_carry_proposals(candy_project) -> None:  # type: ignore[no-untyped-def]
@@ -369,10 +391,10 @@ def test_a_layout_without_a_code_proposal_gets_a_hint_instead(candy_project) -> 
 
 
 def test_a_proposal_that_fails_its_own_check_is_an_internal_error_with_nothing_else(candy_project, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    def failing_plan(finding, pairing, source):  # type: ignore[no-untyped-def]
+    def failing_plans(finding, pairing, design, code):  # type: ignore[no-untyped-def]
         raise FixError("forced for the test")
 
-    monkeypatch.setattr(engine, "code_fix_plan", failing_plan)
+    monkeypatch.setattr(engine, "propose_fixes", failing_plans)
 
     result = scan_project(candy_project(code=CHANGED_DEFAULT_CODE))
 

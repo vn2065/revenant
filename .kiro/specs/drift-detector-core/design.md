@@ -867,11 +867,21 @@ class FixPlan(BaseModel):
     proposal: FixProposal
     patched_text: str
     base_sha256: str
+```
 
+Fix proposals.
 
+Implements: REQ-11.1, REQ-11.2
+
+```python
 def propose_fixes(finding: Finding, pairing: Pairing, design_source: SourceFile, code_source: SourceFile) -> tuple[FixPlan, FixPlan]: ...
+```
 
+Applying a fix plan.
 
+Implements: REQ-12.3, REQ-12.4
+
+```python
 def apply_fix_plan(project_root: Path, plan: FixPlan) -> Path: ...
 ```
 

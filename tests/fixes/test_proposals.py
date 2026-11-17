@@ -9,7 +9,8 @@ from revenant.code_scanner.rendering import render_class, render_signature
 from revenant.code_scanner.tags import definition_tags, read_comment_tags, read_implements_imports
 from revenant.drift.comparison import compare_shapes
 from revenant.fixes import proposals
-from revenant.fixes.proposals import RENAME_NOTE, FixError, FixUnavailable, code_fix_plan
+from revenant.fixes.proposals import RENAME_NOTE, FixError, FixUnavailable, code_fix_plan, propose_fixes, spec_fix_plan
+from revenant.spec_parser.design_parser import parse_design
 from revenant.fixes.source_patching import content_sha256
 from revenant.models import (
     ClassShape,
@@ -478,3 +479,159 @@ def test_for_any_differing_class_the_code_plan_makes_the_code_equal_the_declarat
     plan = plan_for(declared, code_text)
 
     assert compare_shapes(declared, shape_of_node(element_node(plan.patched_text, None))) == []
+
+
+# Spec direction: the declaration in design.md follows the code (11.1, 11.5, 11.6)
+
+
+def declaration_in(design_text: str, qualified_name: str) -> InterfaceDeclaration:
+    declarations, errors = parse_design(design_text, DESIGN_PATH, "candy-ledger", frozenset({"REQ-1.1"}))
+    assert errors == []
+    return next(declaration for declaration in declarations if declaration.qualified_name == qualified_name)
+
+
+def spec_plan_for(design_text: str, code_text: str, declared_name: str, qualified_name: str | None = None) -> FixPlan:
+    declaration = declaration_in(design_text, declared_name)
+    node = element_node(code_text, qualified_name)
+    code_shape = shape_of_node(node)
+    element_name = qualified_name or node.name
+    element = CodeElement(file=CODE_PATH, qualified_name=element_name, shape=code_shape, location=Location(file=CODE_PATH, line=node.lineno))
+    finding = Finding(
+        id=FINDING_ID,
+        status=Status.HAUNTED,
+        severity=Severity.HIGH,
+        subject=element_name,
+        differences=tuple(compare_shapes(declaration.shape, code_shape)),
+    )
+    return spec_fix_plan(finding, Pairing(declaration=declaration, element=element), SourceFile(path=DESIGN_PATH, text=design_text))
+
+
+DESIGN_WITH_PROSE = "# Design\n\nIntro prose.\n\n## Interfaces\n\nImplements: REQ-1.1\n\n```python\ndef add(name: str, count: int = 1) -> None: ...\n```\n\nTrailing prose.\n"
+
+
+def test_the_spec_plan_changes_only_the_declaration_inside_its_block() -> None:
+    plan = spec_plan_for(DESIGN_WITH_PROSE, "def add(name: str, count: int = 2) -> None:\n    return None\n", "add")
+
+    assert plan.patched_text == DESIGN_WITH_PROSE.replace("count: int = 1) -> None: ...", "count: int = 2) -> None: ...")
+    assert plan.proposal.direction is Direction.SPEC
+    assert plan.proposal.target_file == DESIGN_PATH
+    assert plan.base_sha256 == content_sha256(DESIGN_WITH_PROSE)
+
+
+def test_an_indented_block_keeps_its_indentation() -> None:
+    design = "## Interfaces\n\nImplements: REQ-1.1\n\n  ```python\n  def add(name: str, count: int = 1) -> None: ...\n  ```\n"
+
+    plan = spec_plan_for(design, "def add(name: str, count: int = 2) -> None:\n    return None\n", "add")
+
+    assert plan.patched_text == design.replace("count: int = 1) -> None: ...", "count: int = 2) -> None: ...")
+
+
+def test_a_rename_in_the_spec_plan_changes_the_declared_name() -> None:
+    design = "## Interfaces\n\nImplements: REQ-1.1\n\n```python\ndef add_candy(name: str) -> None: ...\n```\n"
+
+    plan = spec_plan_for(design, "def add(name: str) -> None:\n    return None\n", "add_candy")
+
+    assert plan.patched_text == design.replace("def add_candy(", "def add(")
+
+
+def test_fields_missing_from_the_declared_model_are_added_to_its_block() -> None:
+    design = "## Interfaces\n\nImplements: REQ-1.1\n\n```python\nclass Candy(BaseModel):\n    name: str\n```\n"
+    code = "from pydantic import BaseModel\n\n\nclass Candy(BaseModel):\n    name: str\n    count: int = 1\n"
+
+    plan = spec_plan_for(design, code, "Candy")
+
+    assert plan.patched_text == design.replace("    name: str\n```", "    name: str\n    count: int = 1\n```")
+
+
+def test_propose_fixes_returns_the_code_plan_then_the_spec_plan() -> None:
+    code_text = "def add(name: str, count: int = 2) -> None:\n    return None\n"
+    declaration = declaration_in(DESIGN_WITH_PROSE, "add")
+    node = element_node(code_text, None)
+    element = CodeElement(file=CODE_PATH, qualified_name="add", shape=shape_of_node(node), location=Location(file=CODE_PATH, line=node.lineno))
+    finding = Finding(
+        id=FINDING_ID,
+        status=Status.HAUNTED,
+        severity=Severity.LOW,
+        subject="add",
+        differences=tuple(compare_shapes(declaration.shape, element.shape)),
+    )
+
+    code_plan, spec_plan = propose_fixes(
+        finding,
+        Pairing(declaration=declaration, element=element),
+        SourceFile(path=DESIGN_PATH, text=DESIGN_WITH_PROSE),
+        SourceFile(path=CODE_PATH, text=code_text),
+    )
+
+    assert code_plan.proposal.direction is Direction.CODE
+    assert spec_plan.proposal.direction is Direction.SPEC
+
+
+def test_propose_fixes_names_the_side_that_has_no_proposal() -> None:
+    design = "## Interfaces\n\nImplements: REQ-1.1\n\n```python\nclass Candy:\n    pass\n```\n"
+    code_text = "from pydantic import BaseModel\n\n\nclass Candy(BaseModel):\n    count: int = 1\n"
+    declaration = declaration_in(design, "Candy")
+    node = element_node(code_text, None)
+    element = CodeElement(file=CODE_PATH, qualified_name="Candy", shape=shape_of_node(node), location=Location(file=CODE_PATH, line=node.lineno))
+    finding = Finding(
+        id=FINDING_ID,
+        status=Status.HAUNTED,
+        severity=Severity.HIGH,
+        subject="Candy",
+        differences=tuple(compare_shapes(declaration.shape, element.shape)),
+    )
+
+    with pytest.raises(FixUnavailable, match="No spec proposal: `Candy` is not a model in its own text"):
+        propose_fixes(
+            finding,
+            Pairing(declaration=declaration, element=element),
+            SourceFile(path=DESIGN_PATH, text=design),
+            SourceFile(path=CODE_PATH, text=code_text),
+        )
+
+
+@settings(deadline=None)
+@given(SIGNATURE_SPECS, SIGNATURE_SPECS)
+def test_for_any_differing_function_the_spec_plan_makes_the_declaration_equal_the_code(declared_spec: tuple, code_spec: tuple) -> None:  # type: ignore[type-arg]
+    declared = signature_from(*declared_spec)
+    code = signature_from(*code_spec)
+    design = f"## Interfaces\n\nImplements: REQ-1.1\n\n```python\n{render_signature(declared)}\n    ...\n```\n"
+    code_text = f"{render_signature(code)}\n    pass\n"
+
+    plan = spec_plan_for(design, code_text, declared.name)
+
+    (declaration,) = parse_design(plan.patched_text, DESIGN_PATH, "candy-ledger", frozenset({"REQ-1.1"}))[0]
+    assert compare_shapes(shape_of_node(element_node(code_text, None)), declaration.shape) == []
+
+
+@settings(deadline=None)
+@given(
+    st.sampled_from(CLASS_NAMES),
+    st.sampled_from([None, ModelKind.PYDANTIC, ModelKind.DATACLASS]),
+    st.lists(FIELD_SPECS, max_size=4),
+    st.sampled_from(CLASS_NAMES),
+    st.sampled_from([None, ModelKind.PYDANTIC, ModelKind.DATACLASS]),
+    st.lists(FIELD_SPECS, max_size=4),
+)
+def test_for_any_differing_class_the_spec_plan_makes_the_declaration_equal_the_code(
+    declared_name: str,
+    declared_kind: ModelKind | None,
+    declared_specs: list,
+    code_name: str,
+    code_kind: ModelKind | None,
+    code_specs: list,
+) -> None:
+    declared = class_from(declared_name, declared_kind, declared_specs)
+    code = class_from(code_name, code_kind, code_specs)
+    design = f"## Interfaces\n\nImplements: REQ-1.1\n\n```python\n{render_class(declared)}\n```\n"
+    code_text = f"{render_class(code)}\n"
+    code_has_fields = code.data_model is not None and bool(code.data_model.fields)
+    if declared.data_model is None and code_has_fields:
+        with pytest.raises(FixUnavailable):
+            spec_plan_for(design, code_text, declared_name, None)
+        return
+
+    plan = spec_plan_for(design, code_text, declared_name)
+
+    (declaration,) = parse_design(plan.patched_text, DESIGN_PATH, "candy-ledger", frozenset({"REQ-1.1"}))[0]
+    assert compare_shapes(shape_of_node(element_node(code_text, None)), declaration.shape) == []

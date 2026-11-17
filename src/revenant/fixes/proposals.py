@@ -27,7 +27,6 @@ from revenant.fixes.source_patching import (
 from revenant.fixes.unified_diff import unified_diff
 from revenant.models import (
     ClassShape,
-    CodeElement,
     Direction,
     DifferenceKind,
     Finding,
@@ -40,6 +39,7 @@ from revenant.models import (
     SourceFile,
     Status,
 )
+from revenant.runtime import implements
 
 RENAME_NOTE = "The function body and callers may still use the old name."
 RENAMING_KINDS = frozenset({DifferenceKind.NAME, DifferenceKind.PARAMETER_NAME, DifferenceKind.PARAMETER_EXTRA_IN_CODE})
@@ -69,7 +69,7 @@ def code_fix_plan(finding: Finding, pairing: Pairing, code_source: SourceFile) -
         raise ValueError(f"the source {code_source.path!r} is not the file of the element, {element.file!r}")
     text = code_source.text
     module = _parse(text)
-    path = _element_path(module, element)
+    path = _element_path(module, element.qualified_name, element.location.line)
     declared = pairing.declaration.shape
     if isinstance(declared, FunctionSignature):
         patched, sources = _patch_function(text, _node_at(module, path), declared)
@@ -87,6 +87,78 @@ def code_fix_plan(finding: Finding, pairing: Pairing, code_source: SourceFile) -
         notes=_notes(finding, _unresolved_names(module, sources)),
     )
     return FixPlan(proposal=proposal, patched_text=patched, base_sha256=content_sha256(text))
+
+
+@implements("drift-detector-core/REQ-11.1", "drift-detector-core/REQ-11.2")
+def propose_fixes(finding: Finding, pairing: Pairing, design_source: SourceFile, code_source: SourceFile) -> tuple[FixPlan, FixPlan]:
+    """Return the code plan and the spec plan for a HAUNTED finding (Requirements 11.1 and 11.2).
+
+    Raises:
+        FixUnavailable: one side has no proposal. The message names the side.
+        FixError: a plan fails its check. The engine reports it as an internal error.
+    """
+    try:
+        code = code_fix_plan(finding, pairing, code_source)
+    except FixUnavailable as error:
+        raise FixUnavailable(f"No code proposal: {error}") from error
+    try:
+        spec = spec_fix_plan(finding, pairing, design_source)
+    except FixUnavailable as error:
+        raise FixUnavailable(f"No spec proposal: {error}") from error
+    return code, spec
+
+
+def spec_fix_plan(finding: Finding, pairing: Pairing, design_source: SourceFile) -> FixPlan:
+    """Return the `spec` plan for a HAUNTED finding: the declaration in design.md rewritten to match the code.
+
+    Only the lines of the declaration's Python block change. The text around the block stays as it was.
+
+    Raises:
+        ValueError: the finding is not HAUNTED, or the design file is not the one that holds the declaration.
+        FixUnavailable: the declaration has a layout this rewrite does not handle.
+        FixError: the rewritten block fails its check.
+    """
+    element = pairing.element
+    declaration = pairing.declaration
+    if finding.status is not Status.HAUNTED or element is None:
+        raise ValueError("a spec proposal needs a HAUNTED finding with a paired code element")
+    if design_source.path != declaration.location.file:
+        raise ValueError(f"the source {design_source.path!r} is not the file of the declaration, {declaration.location.file!r}")
+    text = design_source.text
+    first, last = declaration.block_first_line, declaration.block_last_line
+    fence = _indent_of(text, first - 1)
+    fence_width = len(fence)
+    body = "\n".join(_dedent(line, fence_width) for line in _line_range(text, first, last))
+    module = _parse(body)
+    path = _element_path(module, declaration.qualified_name, declaration.location.line - (first - 1))
+    target, current = element.shape, declaration.shape
+    if isinstance(target, FunctionSignature):
+        if not isinstance(current, FunctionSignature):
+            raise FixError("the declaration and the code element are not both functions")
+        patched_body, _ = _patch_function(body, _node_at(module, path), target)
+    else:
+        if not isinstance(current, ClassShape):
+            raise FixError("the declaration and the code element are not both classes")
+        patched_body, _ = _patch_class(body, _node_at(module, path), target, current)
+    _verify(patched_body, path, target)
+    bom = "\ufeff" if design_source.has_bom else ""
+    patched = replace_lines(text, first, last, [f"{fence}{line}" if line else line for line in patched_body.split("\n")])
+    proposal = FixProposal(
+        finding_id=finding.id,
+        direction=Direction.SPEC,
+        target_file=declaration.location.file,
+        diff=unified_diff(declaration.location.file, bom + text, bom + patched),
+    )
+    return FixPlan(proposal=proposal, patched_text=patched, base_sha256=content_sha256(text))
+
+
+def _dedent(line: str, width: int) -> str:
+    """Remove up to `width` leading spaces, as Markdown does for an indented fence."""
+    return line[min(len(line) - len(line.lstrip(" ")), width) :]
+
+
+def _line_range(text: str, first: int, last: int) -> list[str]:
+    return text.split("\n")[first - 1 : last]
 
 
 def _patch_function(text: str, node: ast.stmt, declared: FunctionSignature) -> tuple[str, list[str]]:
@@ -123,8 +195,8 @@ def _patch_class(
     changed = [name for name in code_fields if name in declared_fields and code_fields[name] != declared_fields[name]]
     if missing and code.data_model is None:
         raise FixUnavailable(
-            f"`{code.name}` is not a model in the code. Making it one would add a base class or a decorator, "
-            "which a code proposal does not write."
+            f"`{code.name}` is not a model in its own text. Making it one would add a base class or a decorator, "
+            "which a proposal does not write."
         )
     if code.data_model is not None and (missing or extra or changed):
         if not statements_own_their_lines(node.body, node.lineno):
@@ -230,10 +302,9 @@ def _apply(text: str, operations: list[tuple[int, int, list[str]]]) -> str:
     return text
 
 
-def _element_path(module: ast.Module, element: CodeElement) -> tuple[int, ...]:
-    """Return the body indices that lead to the element: one index for a top-level definition, two for a method."""
-    names = element.qualified_name.split(".")
-    line = element.location.line
+def _element_path(module: ast.Module, qualified_name: str, line: int) -> tuple[int, ...]:
+    """Return the body indices that lead to a definition: one index for a top-level one, two for a method."""
+    names = qualified_name.split(".")
     if len(names) == 1:
         index = _definition_index(module.body, names[0], line)
         if index is None:
@@ -244,7 +315,7 @@ def _element_path(module: ast.Module, element: CodeElement) -> tuple[int, ...]:
             method = _definition_index(statement.body, names[1], line)
             if method is not None:
                 return (top, method)
-    raise FixError(f"the code file has no method {element.qualified_name!r}")
+    raise FixError(f"the code file has no method {qualified_name!r}")
 
 
 def _definition_index(body: list[ast.stmt], name: str, line: int) -> int | None:

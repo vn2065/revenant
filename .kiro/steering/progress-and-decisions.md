@@ -9,8 +9,9 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 - Slice 1 is done (tasks 1.1 to 1.14). Task 2, the save hook, is done. Its trigger is not yet verified (see Next).
 - Slice 2 is done (tasks 3.1 to 3.12), a day ahead of its Nov 16 target. The Slice 2 spec update is committed as 6024ac0, and its amendment (Requirement 19, wording changes) as 11764b0. Its one mutation run (10 faults on the trailing-comment logic) is recorded in the 3.12 log row.
-- Slice 3 is done (tasks 4.1 to 4.7). Its demo ran on a temporary copy of candy_ledger, and its mutation run over `code_scanner/` and `fixes/` caught all 12 faults. Next is task 5.1.
-- Tests: 1,353 pass with warnings as errors (last full run, for task 4.6; task 4.7 changed no code).
+- Slice 3 is done (tasks 4.1 to 4.7). Its demo ran on a temporary copy of candy_ledger, and its mutation run over `code_scanner/` and `fixes/` caught all 12 faults.
+- Slice 4 is in progress. Task 5.1 (spec-direction proposals, `propose_fixes`) is done, and each HAUNTED finding now carries both proposals. Next is task 5.2.
+- Tests: 1,362 pass with warnings as errors (last full run, for task 5.1).
 - The root scan reports DEAD only for declarations whose code comes in later tasks: `propose_fixes` (task 5.1) and `apply_fix_plan` (task 5.2) from drift-detector-core, and eight spec-graveyard declarations that have no code yet. After task 4.5 the root scan reports ALIVE 78, HAUNTED 0, DEAD 10, GHOST 0 and no warnings.
 - Slice 2 numbering: 3.6 wording, 3.7 `--show-alive`, 3.8 warnings, 3.9 JSON, 3.10 trailing comment tags (new), 3.11 candy comment tags, 3.12 demo.
 - spec-graveyard: requirements final (16 requirements), with design.md and tasks.md written in f3685a2. Implementation starts at its task 1.1. Its task 3.3 needs drift-detector-core task 5.2 (`apply_fix_plan`), and its task 1.2 needs task 3.6 (wording).
@@ -61,7 +62,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 | 12e0cb4 | 4.3 | Unified diffs with `a/` and `b/` paths, three lines of context, LF endings and the no-newline marker; `git apply --check` accepts them (Requirement 11.4) |
 | 7d80d07 | 4.4 | Code-direction proposals (Requirements 11.1 to 11.3, 11.5, 11.6): signature and field-line rewrites, each re-extracted and compared with the declaration, with the rename and unresolved-name notes |
 | 8f3b235 | 4.5 | Code proposals attached to HAUNTED findings and shown as diff blocks with their notes; a layout without a proposal gets a hint; reports stay byte-identical across runs (Requirements 11.7, 14.2, 14.4) |
-| pending | 4.7 | Slice 3 demo on a temporary copy of candy_ledger: a changed default gave one HAUNTED finding, the printed fix applied with git, and the rescan was ALIVE only with exit 0. Slice 3 mutation run over `code_scanner/` and `fixes/`: 12 faults, all caught, and the unmodified copy passed |
+| 9489f08 | 4.7 | Slice 3 demo on a temporary copy of candy_ledger: a changed default gave one HAUNTED finding, the printed fix applied with git, and the rescan was ALIVE only with exit 0. Slice 3 mutation run over `code_scanner/` and `fixes/`: 12 faults, all caught, and the unmodified copy passed |
+| pending | 5.1 | Spec-direction proposals (Requirements 11.1, 11.5, 11.6): `spec_fix_plan` rewrites the declaration's block in design.md and splices it back; `propose_fixes` returns both plans; the engine attaches both to each HAUNTED finding. The design's fix block is split by requirement |
 | dc50ae0 | 4.6 | `revenant fix FINDING_ID --direction code [--path PATH]`: a fresh scan, then the header, the notes and the diff, exit 0. An unknown ID, a finding that is not HAUNTED, a missing proposal or a scan error exits 2 with the reason on stderr (Requirements 12.1, 12.2, 12.5). The diff keeps a file's BOM |
 
 ## Design decisions
@@ -161,6 +163,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Fields: extra fields are deleted. A changed field is replaced by `render_field` in the code's model kind, and its trailing comments are kept. A missing field goes after the last code field, else after the docstring, else before the first statement. If every statement of a class body is an extra field, the last deletion becomes `pass`, so the class stays valid (a property test found this).
 - Notes: the Requirement 11.3 rename note for a function, method or class rename, a parameter rename, and a removed parameter. The module also gets one note for each name the new code uses without defining or importing it (builtins excepted), such as `Field` when the file does not import it. That goes beyond 11.3, because the fix would otherwise break the import without warning.
 - Model kind: the code's own kind (Pydantic or dataclass) is kept, because the kind is not compared in v1.
+- Spec proposals (task 5.1): `spec_fix_plan` finds the declaration's block in design.md (its `block_first_line` to `block_last_line`), dedents it by the fence's indentation, and patches only that text with the same rewrite as the code side, with the roles swapped: the code's shape is the target and the declaration is the text. It re-parses the block and compares the extraction with the code's shape. Then it splices the block back with `replace_lines`, so the text around the block does not change. A rename changes the declared name, so the finding ID changes, as Requirement 11.5 allows. Spec proposals carry no notes, because Requirement 11.3 covers code proposals only.
+- `propose_fixes` (tagged REQ-11.1 and REQ-11.2) returns the code plan, then the spec plan. The design block is split into three, so that each function cites only its own IDs: `FixPlan` (all four), `propose_fixes` (11.1, 11.2) and `apply_fix_plan` (12.3, 12.4). The engine uses it, and it reads the spec file again with `read_spec_file`, once per scan.
 - Attaching code proposals (task 4.5): the engine keeps each code file's `SourceFile`, and passes each HAUNTED finding's pairing to `code_fix_plan`. The proposal goes into `Finding.fixes`, and the plan into `ScanResult.fix_plans`. ALIVE, DEAD and GHOST findings get no proposal (11.7). A layout that gets `FixUnavailable` keeps its HAUNTED finding, and the finding gets the hint `No code proposal: ...`, so the report says why no diff is shown. This is the one HAUNTED case with a hint. A `FixError` makes the scan return errors only, with an `internal` error at the element's line, and exit 2, as the design requires for a failed check. Reason: a HAUNTED finding is the only status with a diff, and a missing diff should not look like a silent gap.
 - `revenant fix` (task 4.6): `--direction` is required. `code` scans afresh and prints a header, the notes and the diff, as UTF-8 bytes, then exits 0. `spec` exits 2 until task 5.3. Unknown IDs, findings that are not HAUNTED, missing proposals and scan errors exit 2 with the reason on stderr, and nothing is written. Reason: `git apply` reads a diff that has text before its first `---` line (checked), so the header and notes can stay in the output that a user pipes.
 - Demo (task 4.7): the copy's `eat_candy` default changed from 1 to 2. The printed fix is applied with `git -c core.autocrlf=false apply`, and the patched file is then byte-identical to the example. On this machine the system Git config sets `core.autocrlf=true`, so a plain `git apply` writes the LF result as CRLF. That conversion is Git's, not Revenant's. The `--apply` path (task 5.2) writes the file's own bytes and does not go through Git.
@@ -204,6 +208,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Two GHOST findings for the same reference on two same-named elements in one file share an ID, because the ID has no line number. Duplicate names in one module are rare.
 - A plain class whose declaration has fields gets no code proposal, because a proposal would have to add a base class or a decorator (Requirement 11.2). The finding's hint says so. The `spec` proposal (task 5.1) is the way to fix it.
 - A class whose body shares a line with its header gets no code proposal when its fields must change.
+- A finding gets both proposals or neither. When one side has no proposal (a plain class in the code against a model in the design, or the reverse for fields), `propose_fixes` raises `FixUnavailable`, the finding gets the hint, and the other side is withheld too. The hint names the side that is missing, such as `No spec proposal: ...`.
 
 ## Example project (examples/candy_ledger)
 
@@ -229,7 +234,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 ## Next
 
-1. Slice 4 (tasks 5.1 to 5.4). After 5.4, one mutation run over its changes in `fixes/`, recorded in the 5.4 row.
+1. Slice 4 (tasks 5.2 to 5.4). After 5.4, one mutation run over its changes in `fixes/`, recorded in the 5.4 row.
 2. Slice 4 (tasks 5.1 to 5.4). After 5.4, one mutation run over its changes in those folders, recorded in the 5.4 row.
 3. Slice 5 (tasks 6.1 to 6.5). No mutation run unless a task changes a detection-path folder.
 4. spec-graveyard, Nov 20 to 22, static mode first. Its design and tasks are written (f3685a2), and its implementation starts at task 1.1.

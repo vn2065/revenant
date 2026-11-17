@@ -222,7 +222,7 @@ Working rules for every task:
 
 - [ ] 5. Slice 4 (target: Nov 19): spec-direction fixes and `fix --apply`
 
-- [ ] 5.1 Build and verify spec-direction proposals
+- [x] 5.1 Build and verify spec-direction proposals
   - `fixes/proposals.py`, `spec` direction: patch the block's Python text, splice it back between the fences in `design.md`, re-extract, and require equality with the code.
   - Tests in `tests/fixes/test_proposals.py`: text outside the block is unchanged; a rename changes the finding ID as 11.5 allows. Property test (Hypothesis): for generated differing shapes, applying the `spec` plan makes the declaration equal the code.
   - _Requirements: 11.1, 11.5, 11.6_
