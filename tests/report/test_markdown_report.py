@@ -404,3 +404,59 @@ def test_a_trailing_comment_warning_is_one_bullet_in_the_warnings_section() -> N
     trailing = ScanWarning(kind=WarningKind.TRAILING_COMMENT, message=message, location=Location(file="candy_ledger/routes.py", line=6), definition=None)
 
     assert f"## Warnings\n\n- {message}\n" in render_markdown(report_with(warnings=(trailing,)))
+
+
+def haunted_with_proposals(name: str = "eat_candy", ids: tuple[str, ...] = ("REQ-3.1",)) -> Finding:
+    finding_id = f"candy-ledger/{ids[0]}/{name}"
+    proposals = (
+        FixProposal(finding_id=finding_id, direction=Direction.CODE, target_file="candy_ledger/routes.py", diff="--- a/x\n+++ b/x\n"),
+        FixProposal(finding_id=finding_id, direction=Direction.SPEC, target_file=".kiro/specs/candy-ledger/design.md", diff="--- a/y\n"),
+    )
+    return finding(name, ids, status=Status.HAUNTED, fixes=proposals)
+
+
+def test_a_haunted_finding_shows_its_id_and_both_fix_commands() -> None:
+    text = render_markdown(report_with(haunted_with_proposals(), counts=summary(haunted=1)))
+
+    assert "- Finding ID: `candy-ledger/REQ-3.1/eat_candy`" in text
+    assert "- Code fix: `revenant fix candy-ledger/REQ-3.1/eat_candy --direction code --apply`" in text
+    assert "- Spec fix: `revenant fix candy-ledger/REQ-3.1/eat_candy --direction spec --apply`" in text
+
+
+def test_the_commands_name_the_folder_when_the_scan_was_not_run_from_the_current_folder() -> None:
+    text = render_markdown(report_with(haunted_with_proposals(), counts=summary(haunted=1)), project_path="examples/candy_ledger")
+
+    assert "- Code fix: `revenant fix candy-ledger/REQ-3.1/eat_candy --direction code --path examples/candy_ledger --apply`" in text
+    assert "- Spec fix: `revenant fix candy-ledger/REQ-3.1/eat_candy --direction spec --path examples/candy_ledger --apply`" in text
+
+
+def test_a_folder_name_with_spaces_is_quoted_in_the_commands() -> None:
+    text = render_markdown(report_with(haunted_with_proposals(), counts=summary(haunted=1)), project_path="my projects/candy")
+
+    assert '--direction code --path "my projects/candy" --apply`' in text
+
+
+def test_a_haunted_finding_without_proposals_shows_its_id_but_no_commands() -> None:
+    unavailable = finding("Candy", ("REQ-1.1",), status=Status.HAUNTED, hint="No code proposal: `Candy` is not a model in its own text.")
+
+    text = render_markdown(report_with(unavailable, counts=summary(haunted=1)))
+
+    assert "- Finding ID: `candy-ledger/REQ-1.1/Candy`" in text
+    assert "revenant fix" not in text
+
+
+def test_dead_and_ghost_findings_show_their_id_and_no_commands() -> None:
+    dead = finding("stock_summary", ("REQ-4.1",), status=Status.DEAD, hint="No code is linked.")
+    ghost = finding("helper", (), status=Status.GHOST, spec=None)
+
+    text = render_markdown(report_with(dead, ghost, counts=summary(dead=1, ghost=1)))
+
+    assert "- Finding ID: `candy-ledger/REQ-4.1/stock_summary`" in text
+    assert "- Finding ID: `ghost/helper`" in text
+    assert "revenant fix" not in text
+
+
+def test_alive_findings_show_no_id_line_when_they_are_listed() -> None:
+    text = render_markdown(report_with(finding("add_candy"), counts=summary(alive=1)), show_alive=True)
+
+    assert "Finding ID" not in text

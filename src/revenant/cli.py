@@ -46,7 +46,8 @@ def scan(
         raise typer.BadParameter("choose md or json.", param_hint="--format")
     failing = _parse_fail_on(fail_on)
     report = scan_project(path).report
-    text = render_json(report) if report_format == "json" else render_markdown(report, show_alive=show_alive)
+    project_path = None if path == Path(".") else str(path)
+    text = render_json(report) if report_format == "json" else render_markdown(report, show_alive=show_alive, project_path=project_path)
     sys.stdout.buffer.write(text.encode("utf-8"))
     sys.stdout.flush()
     if report.errors:

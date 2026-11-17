@@ -898,7 +898,7 @@ Markdown report.
 Implements: REQ-14.3, REQ-14.4, REQ-14.5, REQ-14.6, REQ-14.7, REQ-14.8, REQ-18.3, REQ-19.4
 
 ```python
-def render_markdown(report: Report, show_alive: bool = False) -> str: ...
+def render_markdown(report: Report, show_alive: bool = False, project_path: str | None = None) -> str: ...
 ```
 
 JSON report (task 3.9).

@@ -416,3 +416,13 @@ def test_scan_errors_stop_the_fix_with_exit_two(candy_project) -> None:  # type:
     assert result.exit_code == 2
     assert result.stdout == ""
     assert "revenant:" in result.stderr
+
+
+def test_the_scan_report_gives_fix_commands_that_name_the_scanned_folder(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=CHANGED_CODE)
+
+    result = runner.invoke(app, ["scan", str(root)])
+
+    assert result.exit_code == 1
+    assert f"- Code fix: `revenant fix {FIX_ID} --direction code --path {root} --apply`" in result.stdout
+    assert f"- Spec fix: `revenant fix {FIX_ID} --direction spec --path {root} --apply`" in result.stdout

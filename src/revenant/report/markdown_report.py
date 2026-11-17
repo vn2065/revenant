@@ -27,11 +27,13 @@ NO_REQUIREMENT = "(no requirement)"
     "drift-detector-core/REQ-18.3",
     "drift-detector-core/REQ-19.4",
 )
-def render_markdown(report: Report, show_alive: bool = False) -> str:
+def render_markdown(report: Report, show_alive: bool = False, project_path: str | None = None) -> str:
     """Return the Markdown report for `report`, ending with a newline.
 
     ALIVE findings are left out unless `show_alive` is true. When any are left out, the report
-    ends with a line that says how many, so the reader knows they exist (14.6).
+    ends with a line that says how many, so the reader knows they exist (14.6). `project_path` is
+    the folder the scan was given when it is not the current folder. The fix commands then name it
+    with `--path`, so that they can be copied and run as they are.
     """
     lines = ["# Revenant report", ""]
     lines += _summary(report)
@@ -53,8 +55,8 @@ def render_markdown(report: Report, show_alive: bool = False) -> str:
         for requirement in sorted(grouped[spec], key=_requirement_order):
             lines += [f"### {requirement}", ""]
             for finding in sorted(grouped[spec][requirement], key=lambda item: (item.subject, item.id)):
-                lines += _finding(finding, level=4)
-    lines += _ghosts(report.findings)
+                lines += _finding(finding, level=4, project_path=project_path)
+    lines += _ghosts(report.findings, project_path)
     if hidden:
         lines += ["", f"{hidden} ALIVE (hidden; use --show-alive)"]
     return "\n".join(lines).rstrip("\n") + "\n"
@@ -86,20 +88,24 @@ def _errors(errors: tuple[ScanError, ...]) -> list[str]:
     return [*lines, ""]
 
 
-def _ghosts(findings: tuple[Finding, ...]) -> list[str]:
+def _ghosts(findings: tuple[Finding, ...], project_path: str | None) -> list[str]:
     ghosts = sorted((finding for finding in findings if finding.status is Status.GHOST), key=lambda item: item.id)
     lines = ["## Ghosts", ""]
     if not ghosts:
         return [*lines, "No ghost findings.", ""]
     for finding in ghosts:
-        lines += _finding(finding, level=3)
+        lines += _finding(finding, level=3, project_path=project_path)
     return lines
 
 
-def _finding(finding: Finding, level: int) -> list[str]:
+def _finding(finding: Finding, level: int, project_path: str | None = None) -> list[str]:
     heading = "#" * level
     lines = [f"{heading} {finding.status.value} {finding.subject}", ""]
     lines.append(f"- Severity: {finding.severity.value}")
+    if finding.status is not Status.ALIVE:
+        lines.append(f"- Finding ID: `{finding.id}`")
+    if finding.status is Status.HAUNTED and finding.fixes:
+        lines += _fix_commands(finding.id, project_path)
     if finding.spec_location is not None:
         lines.append(f"- Spec location: `{finding.spec_location.file}:{finding.spec_location.line}`")
     if finding.code_location is not None:
@@ -118,6 +124,20 @@ def _finding(finding: Finding, level: int) -> list[str]:
     if finding.hint is not None:
         lines += [f"Hint: {finding.hint}", ""]
     return lines
+
+
+def _fix_commands(finding_id: str, project_path: str | None) -> list[str]:
+    """Return one line per direction with the command that applies that fix (Requirement 12.3)."""
+    where = f" --path {_quoted(project_path)}" if project_path else ""
+    return [
+        f"- Code fix: `revenant fix {finding_id} --direction code{where} --apply`",
+        f"- Spec fix: `revenant fix {finding_id} --direction spec{where} --apply`",
+        "",
+    ]
+
+
+def _quoted(path: str) -> str:
+    return f'"{path}"' if " " in path else path
 
 
 def _first_requirement(finding: Finding) -> str:
