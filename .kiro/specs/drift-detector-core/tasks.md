@@ -257,7 +257,7 @@ Working rules for every task:
   - `tests/examples/test_candy_ledger.py`: on main, only ALIVE findings, UNTRACED 0 and exit 0. For `haunted`, extract `git archive --format=tar haunted examples/candy_ledger` with `tarfile` into a temporary folder, without switching branches, and require exactly the findings in `SEEDED_DRIFT.md` (2 HAUNTED, 1 DEAD, 1 GHOST), UNTRACED 0 and exit 1. If the `haunted` ref is missing, fail with a message saying how to fetch it.
   - _Requirements: 17.3, 17.5, 17.7_
 
-- [ ] 6.4 Add the remaining property tests
+- [x] 6.4 Add the remaining property tests
   - Order independence (Hypothesis): shuffling file discovery order gives byte-identical JSON.
   - ID stability (Hypothesis): inserting blank lines or unrelated functions keeps every finding ID.
   - _Requirements: 5.5, 10.3, 15.1, 15.3_

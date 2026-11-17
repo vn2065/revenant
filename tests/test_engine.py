@@ -2,8 +2,11 @@ import ast
 import hashlib
 import socket
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from revenant import engine
 from revenant.engine import find_fix_plan, scan_project
@@ -416,3 +419,61 @@ def test_the_markdown_report_shows_the_proposal_as_a_diff_block(candy_project) -
     assert "```diff" in markdown
     assert "--- a/candy_ledger/routes.py" in markdown
     assert "+def add_candy(name: str, count: int = 1) -> None:" in markdown
+
+
+# Property tests: order independence and ID stability (Requirements 5.5, 10.3, 15.1, 15.3)
+
+ORDER_REQUIREMENTS = "### Requirement 2: Add candy\n\n#### Acceptance Criteria\n\n1. WHEN candy is added, THE ledger SHALL store it.\n"
+ORDER_DESIGN = "# Design Document\n\n## Interfaces\n\nImplements: REQ-2.1\n\n```python\ndef add_candy(name: str, count: int = 1) -> None: ...\n```\n"
+ORDER_FILES = ("candy_ledger/routes.py", "candy_ledger/extra_one.py", "candy_ledger/extra_two.py")
+EXTRA_ONE = 'from revenant.runtime import implements\n\n\n@implements("REQ-7")\ndef helper_one() -> None:\n    pass\n'
+EXTRA_TWO = 'from revenant.runtime import implements\n\n\n@implements("REQ-8")\ndef helper_two() -> None:\n    pass\n'
+HAUNTED_ROUTES = 'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\ndef add_candy(name: str, count: int = 10) -> None:\n    pass\n'
+
+
+def write_project(root: Path, routes: str, extras: dict[str, str]) -> Path:
+    (root / ".kiro/specs/candy-ledger").mkdir(parents=True, exist_ok=True)
+    (root / ".kiro/specs/candy-ledger/requirements.md").write_text(ORDER_REQUIREMENTS, encoding="utf-8")
+    (root / ".kiro/specs/candy-ledger/design.md").write_text(ORDER_DESIGN, encoding="utf-8")
+    (root / "candy_ledger").mkdir(exist_ok=True)
+    (root / "candy_ledger/routes.py").write_text(routes, encoding="utf-8")
+    for name, text in extras.items():
+        (root / name).write_text(text, encoding="utf-8")
+    return root
+
+
+@pytest.fixture(scope="module")
+def multi_file_project(tmp_path_factory) -> Path:  # type: ignore[no-untyped-def]
+    return write_project(
+        tmp_path_factory.mktemp("order"),
+        MATCHING_CODE,
+        {"candy_ledger/extra_one.py": EXTRA_ONE, "candy_ledger/extra_two.py": EXTRA_TWO},
+    )
+
+
+@settings(deadline=None)
+@given(st.permutations(ORDER_FILES))
+def test_the_json_report_is_identical_whatever_order_the_files_are_discovered_in(multi_file_project: Path, order: tuple[str, ...]) -> None:
+    expected = render_json(scan_project(multi_file_project).report)
+
+    with patch.object(engine, "discover_python_files", lambda root: list(order)):
+        assert render_json(scan_project(multi_file_project).report) == expected
+
+
+@pytest.fixture(scope="module")
+def stable_project(tmp_path_factory) -> tuple[Path, list[str]]:  # type: ignore[no-untyped-def]
+    root = write_project(tmp_path_factory.mktemp("stable"), HAUNTED_ROUTES, {})
+    return root, sorted(finding.id for finding in scan_project(root).report.findings)
+
+
+@settings(deadline=None)
+@given(st.integers(min_value=0, max_value=4), st.booleans())
+def test_blank_lines_and_unrelated_functions_keep_every_finding_id(stable_project: tuple[Path, list[str]], blank_lines: int, add_unrelated: bool) -> None:
+    root, baseline_ids = stable_project
+    unrelated = "\n\ndef unrelated() -> int:\n    return 0\n" if add_unrelated else ""
+    (root / "candy_ledger/routes.py").write_text("\n" * blank_lines + HAUNTED_ROUTES + unrelated, encoding="utf-8")
+
+    report = scan_project(root).report
+
+    assert sorted(finding.id for finding in report.findings) == baseline_ids
+    assert report.errors == ()
