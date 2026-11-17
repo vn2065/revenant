@@ -253,7 +253,7 @@ Working rules for every task:
   - Whenever main gets new commits later, rebase `haunted` onto main so the branch still differs only by the seeded drift.
   - _Requirements: 17.4_
 
-- [ ] 6.3 Write the end-to-end example tests
+- [x] 6.3 Write the end-to-end example tests
   - `tests/examples/test_candy_ledger.py`: on main, only ALIVE findings, UNTRACED 0 and exit 0. For `haunted`, extract `git archive --format=tar haunted examples/candy_ledger` with `tarfile` into a temporary folder, without switching branches, and require exactly the findings in `SEEDED_DRIFT.md` (2 HAUNTED, 1 DEAD, 1 GHOST), UNTRACED 0 and exit 1. If the `haunted` ref is missing, fail with a message saying how to fetch it.
   - _Requirements: 17.3, 17.5, 17.7_
 
