@@ -543,6 +543,13 @@ def test_fields_missing_from_the_declared_model_are_added_to_its_block() -> None
     assert plan.patched_text == design.replace("    name: str\n```", "    name: str\n    count: int = 1\n```")
 
 
+def test_a_forced_verification_failure_on_the_spec_side_is_an_internal_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(proposals, "compare_shapes", lambda spec_side, code_side: [Difference(kind=DifferenceKind.NAME, subject="add")])
+
+    with pytest.raises(FixError, match="still differs"):
+        spec_plan_for(DESIGN_WITH_PROSE, "def add(name: str, count: int = 2) -> None:\n    return None\n", "add")
+
+
 def test_propose_fixes_returns_the_code_plan_then_the_spec_plan() -> None:
     code_text = "def add(name: str, count: int = 2) -> None:\n    return None\n"
     declaration = declaration_in(DESIGN_WITH_PROSE, "add")

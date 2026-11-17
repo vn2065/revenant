@@ -237,7 +237,7 @@ Working rules for every task:
   - Tests in `tests/test_cli.py`: without `--apply` no file changes in either direction; with `--apply` the file changes and a fresh scan reports ALIVE; exit codes 0 and 2.
   - _Requirements: 12.1, 12.2, 12.3, 12.5_
 
-- [ ] 5.4 Demo checkpoint for Slice 4
+- [x] 5.4 Demo checkpoint for Slice 4
   - In a temporary copy of candy_ledger with one signature drift and one schema drift: fix the first with `--direction spec --apply` and the second with `--direction code --apply`, then scan: only ALIVE findings, exit 0.
   - _Requirements: 11.5, 12.3_
 
