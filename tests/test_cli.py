@@ -133,7 +133,7 @@ def test_an_unknown_format_is_a_usage_error(candy_project) -> None:  # type: ign
     result = runner.invoke(app, ["scan", str(candy_project()), "--format", "xml"])
 
     assert result.exit_code == 2
-    assert "choose md or json" in result.output
+    assert "choose md, json or html" in result.output
 
 
 def test_tool_errors_exit_two_with_no_findings_and_are_reported_on_stderr(tmp_path: Path) -> None:
@@ -426,3 +426,38 @@ def test_the_scan_report_gives_fix_commands_that_name_the_scanned_folder(candy_p
     assert result.exit_code == 1
     assert f"- Code fix: `revenant fix {FIX_ID} --direction code --path {root} --apply`" in result.stdout
     assert f"- Spec fix: `revenant fix {FIX_ID} --direction spec --path {root} --apply`" in result.stdout
+
+
+# revenant scan --format html (spec-graveyard Requirements 8.1, 8.6, 13.1 and 14.1)
+
+
+def test_format_html_writes_one_static_page_and_exits_zero_for_a_matching_project(candy_project) -> None:  # type: ignore[no-untyped-def]
+    result = runner.invoke(app, ["scan", str(candy_project()), "--format", "html"])
+
+    assert result.exit_code == 0
+    assert result.stdout.startswith("<!doctype html>")
+    assert result.stderr == ""
+
+
+def test_format_html_exits_one_for_drift(candy_project) -> None:  # type: ignore[no-untyped-def]
+    result = runner.invoke(app, ["scan", str(candy_project(code=CHANGED_CODE)), "--format", "html"])
+
+    assert result.exit_code == 1
+    assert result.stdout.startswith("<!doctype html>")
+
+
+def test_format_html_exits_two_for_a_tool_error(candy_project) -> None:  # type: ignore[no-untyped-def]
+    result = runner.invoke(
+        app,
+        ["scan", str(candy_project(design="## Interfaces\n\nImplements: REQ-2.1\n\n```python\ndef add_candy(:\n```\n")), "--format", "html"],
+    )
+
+    assert result.exit_code == 2
+
+
+def test_the_cli_imports_neither_fastapi_nor_uvicorn() -> None:
+    code = "import sys, revenant.cli; print('fastapi' in sys.modules, 'uvicorn' in sys.modules)"
+
+    completed = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+
+    assert completed.stdout.strip() == "False False"

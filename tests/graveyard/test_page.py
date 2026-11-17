@@ -127,3 +127,11 @@ def test_a_finding_without_differences_has_an_empty_message_list() -> None:
     _, payload = data_of(render_static_page(report_with(haunted())))
 
     assert payload["messages"] == {"candy-ledger/REQ-3.1/eat_candy": []}
+
+
+def test_two_hundred_findings_fit_in_the_size_budget() -> None:
+    report = report_with(*(differing(f"candy_{index}") for index in range(200)))
+
+    page = render_static_page(report)
+
+    assert len(page.encode("utf-8")) < 300 * 1024

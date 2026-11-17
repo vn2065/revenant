@@ -13,6 +13,7 @@ import typer
 
 from revenant.engine import find_fix_plan, scan_project
 from revenant.fixes.applying import ApplyError, apply_fix_plan
+from revenant.graveyard.page import render_static_page
 from revenant.models import Direction, FixProposal, ScanError, Status
 from revenant.report.json_report import render_json
 from revenant.report.markdown_report import render_markdown
@@ -28,13 +29,13 @@ EXIT_NO_DRIFT = 0
 EXIT_DRIFT = 1
 EXIT_TOOL_ERROR = 2
 FAILING_STATUSES = ("HAUNTED", "DEAD", "GHOST")
-REPORT_FORMATS = ("md", "json")
+REPORT_FORMATS = ("md", "json", "html")
 
 
 @app.command()
 def scan(
     path: Annotated[Path, typer.Argument(help="The project to scan. Defaults to the current folder.")] = Path("."),
-    report_format: Annotated[str, typer.Option("--format", help="Report format: md (Markdown) or json.")] = "md",
+    report_format: Annotated[str, typer.Option("--format", help="Report format: md (Markdown), json, or html (one static page).")] = "md",
     fail_on: Annotated[
         str,
         typer.Option("--fail-on", help="Comma-separated statuses that make the exit code 1: HAUNTED, DEAD, GHOST."),
@@ -43,11 +44,16 @@ def scan(
 ) -> None:
     """Scan a project and report drift between its Kiro specs and its code."""
     if report_format not in REPORT_FORMATS:
-        raise typer.BadParameter("choose md or json.", param_hint="--format")
+        raise typer.BadParameter("choose md, json or html.", param_hint="--format")
     failing = _parse_fail_on(fail_on)
     report = scan_project(path).report
     project_path = None if path == Path(".") else str(path)
-    text = render_json(report) if report_format == "json" else render_markdown(report, show_alive=show_alive, project_path=project_path)
+    if report_format == "json":
+        text = render_json(report)
+    elif report_format == "html":
+        text = render_static_page(report)
+    else:
+        text = render_markdown(report, show_alive=show_alive, project_path=project_path)
     sys.stdout.buffer.write(text.encode("utf-8"))
     sys.stdout.flush()
     if report.errors:

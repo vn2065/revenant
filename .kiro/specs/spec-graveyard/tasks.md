@@ -23,7 +23,7 @@ Working rules for every task:
   - Tests: each message equals the matching Markdown sentence for the same report, so the two forms cannot disagree.
   - _Requirements: 5.2, 8.3_
 
-- [ ] 1.3 CLI `scan --format html` and the size budget
+- [x] 1.3 CLI `scan --format html` and the size budget
   - `cli.py`: `--format html` writes the static page to standard output as UTF-8 bytes, with the exit codes of Requirement 13 in `drift-detector-core`. `--format json` keeps its own message until its task.
   - Tests with `CliRunner`: the output starts with `<!doctype html>`; exit codes 0, 1 and 2 follow the findings and errors; a generated report of 200 findings is smaller than 300 KB; the module imports no FastAPI or uvicorn.
   - _Requirements: 8.1, 8.6, 13.1, 14.1_
