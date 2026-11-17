@@ -6,6 +6,8 @@ build-backend = "hatchling.build"
 name = "revenant"
 dynamic = ["version"]
 description = "Living specs for Kiro: deterministic drift detection between Kiro specs and Python code."
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2.7,<3",
