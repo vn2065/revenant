@@ -34,6 +34,7 @@ def get_candy(name: str) -> CandyItem:
     return _require(name)
 
 
+# spec: candy-ledger/REQ-5
 @app.post("/candies/{name}/eat")
 @implements("candy-ledger/REQ-3.1")
 def eat_candy(name: str, amount: int = 1) -> CandyItem:

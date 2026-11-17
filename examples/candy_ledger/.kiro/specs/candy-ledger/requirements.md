@@ -38,3 +38,11 @@ Candy Ledger keeps a trick-or-treat candy inventory. It is the demo target for R
 #### Acceptance Criteria
 
 1. WHEN the stock summary is requested, THE ledger SHALL return the total count of all items and the number of distinct kinds.
+
+### Requirement 5: Reject small amounts
+
+**User Story:** As a parent, I want a clear refusal for a mistaken amount, so that the inventory is never changed by accident.
+
+#### Acceptance Criteria
+
+1. WHEN an amount below 1 is sent to the eat endpoint, THE ledger SHALL reject the request with status 422 and SHALL leave the count unchanged.

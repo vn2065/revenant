@@ -13,5 +13,6 @@ Expected results:
 
 - Scan of the haunted branch: 2 HAUNTED, 1 DEAD, 1 GHOST, UNTRACED 0, exit 1.
 - Scan of `main`: ALIVE findings only, UNTRACED 0, exit 0.
+- Requirement 5 ("Reject small amounts") has no interface. A `# spec:` comment above `eat_candy` traces it. That is not drift: it gives one ALIVE finding on both branches, so the haunted branch has five ALIVE findings, not four.
 
 When a drift is added, changed or removed, update this file in the same change.

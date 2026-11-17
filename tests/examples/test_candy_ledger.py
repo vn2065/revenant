@@ -63,7 +63,7 @@ def test_the_haunted_branch_gives_exactly_the_seeded_findings(tmp_path: Path) ->
     drift = [finding for finding in report.findings if finding.status is not Status.ALIVE]
     assert sorted((finding.status.value, finding.id, finding.severity.value) for finding in drift) == SEEDED_FINDINGS
     assert (report.summary.haunted, report.summary.dead, report.summary.ghost) == (2, 1, 1)
-    assert report.summary.alive == 4
+    assert report.summary.alive == 5
     assert report.summary.untraced == 0
 
 

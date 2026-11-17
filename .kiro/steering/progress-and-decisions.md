@@ -68,6 +68,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 | d35b6da | 5.3 | `revenant fix --direction spec|code [--apply]`: both directions print; `--apply` writes the plan and prints the changed path; exit 0 on success and 2 on a tool error. Nothing is written without `--apply` (Requirements 12.1, 12.2, 12.3, 12.5) |
 | 3cd73e4 | 6.3 | End-to-end example tests in `tests/examples/test_candy_ledger.py`: main has only ALIVE findings and exits 0; the haunted branch, extracted with `git archive` into a temporary folder, gives the seeded findings and exits 1; SEEDED_DRIFT.md names every seeded ID (Requirements 17.3, 17.5, 17.7) |
 | 16f170a | 6.4 | Property tests in `tests/test_engine.py` (Requirements 5.5, 10.3, 15.1, 15.3): shuffling the file discovery order gives byte-identical JSON; blank lines and unrelated functions keep every finding ID. Both also pass under the thorough profile |
+| df57e69 | Housekeeping | Markdown report: each non-ALIVE finding shows its ID; HAUNTED findings with proposals show the code and spec `--apply` commands, with `--path` when the scan folder is not `.` |
+| pending | Housekeeping | candy_ledger requirement 5 (no interface), traced by a `# spec:` comment above `eat_candy`. It is not drift: main and haunted each give one ALIVE finding for it. Haunted was rebased onto main and still has exactly the four seeded drifts |
 | ba11854 | 6.5 | Final demo: on `haunted`, the scan gives 2 HAUNTED, 1 DEAD and 1 GHOST with severities and hints, exit 1; both fix proposals for eat_candy print without `--apply`, and nothing changes. On main, the repository scan has ALIVE 80, HAUNTED 0, DEAD 8 (spec-graveyard only), GHOST 0, and every drift-detector-core declaration is ALIVE (Requirements 17.5, 11.1) |
 | rebased | 6.2 (on `haunted`) | Seeds the four drifts of SEEDED_DRIFT.md into examples/candy_ledger on the `haunted` branch only; `git diff --stat main haunted` lists those two files. Recorded on main with a separate commit (Requirement 17.4) |
 | 5b70eb0 | 6.1 | `examples/candy_ledger/SEEDED_DRIFT.md` on main: the four drifts for the haunted branch, with the finding ID, status and severity each must produce (Requirement 17.6) |
@@ -226,6 +228,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 - A nested project with its own `.kiro/specs/candy-ledger/`. Root scans skip nested projects.
 - A FastAPI app with five endpoints (`add_candy`, `list_candies`, `get_candy`, `eat_candy` with default `amount: int = 1`, `stock_summary`) and two models (`CandyItem`, `StockSummary`).
+- Requirement 5 of candy_ledger (housekeeping) has no interface. A `# spec:` comment above `eat_candy` traces it, so it is ALIVE and not UNTRACED. This shows the comment-tag form on a requirement that has no design entry (Requirement 17.2).
 - The main branch has no seeded drift. The `haunted` branch was created from main in task 6.2 and is rebased onto main after each main commit, and it differs from main only in `examples/candy_ledger/`.
 
 ## Process notes for this machine
