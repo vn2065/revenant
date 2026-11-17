@@ -12,6 +12,7 @@ import re
 from importlib import resources
 
 from revenant.models import Report
+from revenant.report.wording import describe_difference
 from revenant.runtime import implements
 
 PLACEHOLDER = re.compile(r"__REVENANT_(DATA|CSS|JS)__")
@@ -27,9 +28,14 @@ ESCAPES = {
 @implements("spec-graveyard/REQ-8.2", "spec-graveyard/REQ-8.3", "spec-graveyard/REQ-12.1", "spec-graveyard/REQ-12.3")
 def render_static_page(report: Report) -> str:
     """Return the static HTML page for `report`. The same report always gives the same text."""
-    data = _script_json({"live": False, "report": report.model_dump(mode="json")})
+    data = _script_json({"live": False, "messages": _messages(report), "report": report.model_dump(mode="json")})
     values = {"DATA": data, "CSS": _asset("graveyard.css"), "JS": _asset("graveyard.js")}
     return PLACEHOLDER.sub(lambda match: values[match.group(1)], _asset("graveyard.html"))
+
+
+def _messages(report: Report) -> dict[str, list[str]]:
+    """Return, for each finding ID, the sentences for its differences, as the Markdown report writes them (Requirement 5.2)."""
+    return {finding.id: [describe_difference(difference) for difference in finding.differences] for finding in report.findings}
 
 
 def _script_json(data: object) -> str:

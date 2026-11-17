@@ -18,7 +18,7 @@ Working rules for every task:
   - Tests in `tests/graveyard/test_page.py`: two calls with the same report give identical bytes; a subject that contains `</script>` and a U+2028 stays inside the data element; the output holds no token, no absolute path and no time; no `http`, `https`, `//`, `src=`, `href=`, `url(` or `@import` refers outside the file, except the SVG namespace.
   - _Requirements: 8.2, 8.3, 12.1, 12.3_
 
-- [ ] 1.2 Messages from the shared wording
+- [x] 1.2 Messages from the shared wording
   - `page.py` adds `messages`: for each finding, the sentences that `describe_difference` gives for its differences.
   - Tests: each message equals the matching Markdown sentence for the same report, so the two forms cannot disagree.
   - _Requirements: 5.2, 8.3_

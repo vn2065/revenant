@@ -4,7 +4,8 @@ from importlib import resources
 from pathlib import Path
 
 from revenant.graveyard.page import render_static_page
-from revenant.models import Finding, Location, Report, Severity, Status, Summary
+from revenant.models import Difference, DifferenceKind, Finding, Location, Report, Severity, Status, Summary
+from revenant.report.markdown_report import render_markdown
 
 DATA_ELEMENT = re.compile(r'<script type="application/json" id="revenant-data">(.*?)</script>', re.DOTALL)
 OUTSIDE_REFERENCES = ["http", "https", "//", "src=", "href=", "url(", "@import"]
@@ -65,7 +66,7 @@ def test_the_data_holds_the_report_and_no_live_token() -> None:
 
     _, payload = data_of(render_static_page(report))
 
-    assert payload == {"live": False, "report": report.model_dump(mode="json")}
+    assert payload == {"live": False, "messages": {"candy-ledger/REQ-3.1/eat_candy": []}, "report": report.model_dump(mode="json")}
     assert '"token"' not in render_static_page(report)
 
 
@@ -94,3 +95,35 @@ def test_each_placeholder_is_replaced_exactly_once() -> None:
 
 def test_the_page_starts_with_the_html_doctype() -> None:
     assert render_static_page(report_with(haunted())).startswith("<!doctype html>")
+
+def differing(subject: str = "eat_candy") -> Finding:
+    return Finding(
+        id=f"candy-ledger/REQ-3.1/{subject}",
+        status=Status.HAUNTED,
+        severity=Severity.LOW,
+        spec="candy-ledger",
+        requirement_ids=("REQ-3.1",),
+        subject=subject,
+        differences=(
+            Difference(kind=DifferenceKind.PARAMETER_DEFAULT, subject="amount", spec_value="1", code_value="2"),
+            Difference(kind=DifferenceKind.NAME, subject=subject, spec_value=subject, code_value="eat"),
+        ),
+    )
+
+
+def test_each_message_is_the_sentence_the_markdown_report_gives_for_the_same_difference() -> None:
+    report = report_with(differing())
+
+    _, payload = data_of(render_static_page(report))
+    markdown = render_markdown(report)
+
+    messages = payload["messages"]["candy-ledger/REQ-3.1/eat_candy"]
+    assert len(messages) == 2
+    for sentence in messages:
+        assert f"- {sentence}" in markdown
+
+
+def test_a_finding_without_differences_has_an_empty_message_list() -> None:
+    _, payload = data_of(render_static_page(report_with(haunted())))
+
+    assert payload["messages"] == {"candy-ledger/REQ-3.1/eat_candy": []}
