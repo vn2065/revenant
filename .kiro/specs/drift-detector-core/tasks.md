@@ -262,7 +262,7 @@ Working rules for every task:
   - ID stability (Hypothesis): inserting blank lines or unrelated functions keeps every finding ID.
   - _Requirements: 5.5, 10.3, 15.1, 15.3_
 
-- [ ] 6.5 Final demo
+- [x] 6.5 Final demo
   - `git switch haunted`, then `revenant scan examples/candy_ledger`: 2 HAUNTED, 1 DEAD and 1 GHOST, each with its severity and hint, and exit 1. Show both fix proposals for one HAUNTED finding without `--apply`, then `git switch main`.
   - At the repository root, the save hook's summary shows this spec's own declarations as ALIVE.
   - _Requirements: 17.5, 11.1_
