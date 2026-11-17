@@ -1,8 +1,9 @@
 <!doctype html>
 <html lang="en">
 <!--
-  spec-graveyard Requirements 8.2, 8.3, 12.1 and 12.3: one self-contained page. It loads nothing
-  from another address. The page builder replaces each placeholder in this file exactly once.
+  spec-graveyard Requirements 8.2, 8.3, 12.1 and 12.3: one self-contained page, with its styles and
+  script inline and no reference to another address. The page builder replaces each placeholder in
+  this file exactly once.
 -->
 <head>
 <meta charset="utf-8">
@@ -13,7 +14,45 @@ __REVENANT_CSS__
 </style>
 </head>
 <body>
-<main id="graveyard"></main>
+<div class="moon" aria-hidden="true"></div>
+<header class="top">
+  <div>
+    <p class="brand"><b>Revenant</b> <span id="brand-spec"></span></p>
+    <h1 class="epitaph" id="epitaph"></h1>
+    <p class="tally" id="tally"></p>
+  </div>
+  <div class="controls">
+    <label class="visually-hidden" for="search">Search names or requirement IDs</label>
+    <input class="search" id="search" type="search" placeholder="Search names or IDs">
+    <label class="visually-hidden" for="status-filter">Filter by status</label>
+    <select class="select" id="status-filter"></select>
+    <label class="visually-hidden" for="spec-filter">Filter by spec</label>
+    <select class="select" id="spec-filter"></select>
+    <button class="toggle" id="toggle-alive" type="button" aria-pressed="false">Hide alive</button>
+    <p class="count" id="count" aria-live="polite"></p>
+  </div>
+</header>
+
+<main class="scene">
+  <div class="fog f1" aria-hidden="true"></div>
+  <div class="fog f2" aria-hidden="true"></div>
+  <div class="yard" id="graveyard-yard">
+    <section class="plots" id="plots" aria-label="Requirements"></section>
+    <aside class="outside" aria-labelledby="outside-h">
+      <div class="fence" aria-hidden="true"></div>
+      <h2 id="outside-h">Outside the fence</h2>
+      <p>Code that claims a requirement no spec defines.</p>
+      <div id="wisps"></div>
+    </aside>
+  </div>
+</main>
+
+<footer class="foot">Revenant graveyard. In the static form, each fix is a command to run. In live mode, Resurrect applies the fix and rescans.</footer>
+
+<div class="veil" id="veil"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title" tabindex="-1"></aside>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
 <script type="application/json" id="revenant-data">__REVENANT_DATA__</script>
 <script>
 __REVENANT_JS__

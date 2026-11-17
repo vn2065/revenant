@@ -1,156 +1,262 @@
 /*
- * spec-graveyard Requirements 1, 2 and 7: the night palette and the status appearance (task 2.1).
- * This file holds the upright and cracked stones, the flicker of a HAUNTED ghost, and the wandering
- * GHOST. Resurrection (task 2.2) and the reduced-motion rules (task 2.6) follow.
+ * spec-graveyard Requirements 1, 2, 3, 4, 5, 6, 7, 17, 18 and 19: the night palette, the stones
+ * and their motion, the plots and signs, the outside column, the header, the drawer and reduced
+ * motion. Ported from reference/graveyard-prototype.html. The page has no URL function, so the
+ * stone fill is a plain colour.
  */
 :root {
   color-scheme: dark;
-  --night: #14161c;
-  --stone: #2b2f3a;
-  --stone-edge: #4a4f5e;
-  --stone-fill: #3a4050;
-  --text: #e7e3d6;
-  --ghost-light: #a8d8c8;
-  --grave-dark: #050507;
-  --soil: #3b2f25;
-  --crack: #0c0d10;
+  --night: #161b2e;
+  --horizon: #232b48;
+  --stone: #2a3150;
+  --stone-dark: #1e2440;
+  --bone: #eae4d3;
+  --mist: #9097ad;
+  --lichen: #9db59a;
+  --ecto: #7fe3d4;
+  --oxblood: #c0645a;
+  --wisp: #e7b65c;
+  --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+  --mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
 }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
 
 body {
-  margin: 0;
-  background: var(--night);
-  color: var(--text);
-  font-family: system-ui, sans-serif;
+  background-color: var(--night);
+  background-image:
+    radial-gradient(520px 340px at calc(100% - 120px) 70px, #eae4d31a, transparent 70%),
+    linear-gradient(to bottom, var(--night) 0, var(--night) 280px, var(--horizon) 900px, #1a2038 100%);
+  background-attachment: fixed;
+  color: var(--bone);
+  font: 15px/1.55 var(--sans);
+  min-height: 100vh;
+  overflow-x: hidden;
 }
 
-#graveyard {
-  padding: 1.5rem 1.5rem 1.5rem 4.5rem;
-}
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--bone); outline-offset: 3px; border-radius: 4px; }
+code { font-family: var(--mono); font-size: .92em; color: var(--bone); background: #ffffff10; padding: .05em .35em; border-radius: 3px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-.headstones {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1.25rem;
+/* ---------- header ---------- */
+.top {
+  position: relative; z-index: 3;
+  max-width: 1180px; margin: 0 auto; padding: 40px 32px 0;
+  display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: end;
 }
-
-.headstone {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  width: 9.5rem;
-  padding: 0.75rem 0.5rem;
-  border: 1px solid var(--stone-edge);
-  border-radius: 0.5rem;
-  background: var(--stone);
-  color: var(--text);
-  font: inherit;
-  text-align: center;
-  cursor: pointer;
+.brand { font-family: var(--serif); font-size: 17px; color: var(--mist); margin: 0 0 18px; letter-spacing: .01em; }
+.brand b { color: var(--bone); font-weight: 600; }
+.epitaph {
+  font-family: var(--serif); font-weight: 400;
+  font-size: clamp(28px, 3.4vw, 42px); line-height: 1.14; letter-spacing: -.01em;
+  margin: 0; max-width: 26ch; text-wrap: balance;
 }
-
-.art {
-  display: block;
-  width: 6rem;
-  height: 7.5rem;
+.tally { margin: 14px 0 0; color: var(--mist); font-size: 14px; }
+.tally span { white-space: nowrap; margin-right: 14px; }
+.tally i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.tally b { font-weight: 600; color: var(--bone); }
+.controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.search, .select {
+  background: #ffffff0d; border: 1px solid #ffffff1f; color: var(--bone);
+  border-radius: 999px; padding: 7px 14px; font-size: 14px;
 }
-
-.art svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
+.search { width: 190px; }
+.search::placeholder { color: var(--mist); }
+.select option { background: var(--night); color: var(--bone); }
+.toggle {
+  background: transparent; border: 1px solid #ffffff1f; border-radius: 999px;
+  padding: 7px 14px; font-size: 14px; color: var(--mist); cursor: pointer;
+  transition: color .2s, border-color .2s, background .2s;
 }
+.toggle[aria-pressed="true"] { color: var(--bone); border-color: #ffffff4d; background: #ffffff0f; }
+.count { width: 100%; margin: 6px 0 0; text-align: right; font-size: 13px; color: var(--mist); }
 
-.stone-body {
-  fill: var(--stone-fill);
-  stroke: var(--stone-edge);
-  stroke-width: 2;
+/* ---------- scene ---------- */
+.scene { position: relative; padding-top: 40px; isolation: isolate; }
+.moon {
+  position: absolute; z-index: 0; top: 34px; right: max(5vw, 36px);
+  width: 92px; height: 92px; border-radius: 50%;
+  background: radial-gradient(circle at 38% 36%, #f6f1e2 0%, #e6dfca 55%, #cfc6ad 100%);
+  box-shadow: 0 0 60px 8px #eae4d326, inset -10px -8px 0 #00000014;
+  opacity: 0; animation: moonrise 1.6s .1s ease-out forwards;
 }
+.moon::before, .moon::after { content: ""; position: absolute; border-radius: 50%; background: #00000012; }
+.moon::before { width: 16px; height: 16px; top: 26px; left: 50px; }
+.moon::after { width: 10px; height: 10px; top: 56px; left: 30px; }
+@keyframes moonrise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 
-.crack {
-  fill: none;
-  stroke: var(--crack);
-  stroke-width: 2.5;
-  stroke-linecap: round;
+.fog { position: absolute; left: -20%; right: -20%; height: 200px; pointer-events: none; z-index: 2; filter: blur(28px); opacity: .5; }
+.fog.f1 { bottom: 40px; background: radial-gradient(50% 50% at 30% 60%, #c9d0e61f, transparent 70%), radial-gradient(40% 50% at 75% 50%, #c9d0e617, transparent 70%); animation: drift 70s linear infinite alternate; }
+.fog.f2 { bottom: -30px; background: radial-gradient(45% 60% at 55% 50%, #c9d0e61c, transparent 70%); animation: drift 95s linear infinite alternate-reverse; }
+@keyframes drift { from { transform: translateX(-6%); } to { transform: translateX(6%); } }
+
+.yard { position: relative; z-index: 1; max-width: 1180px; min-height: 420px; margin: 0 auto; padding: 0 32px; display: grid; grid-template-columns: 1fr 230px; }
+.plots { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 30px; row-gap: 40px; padding: 40px 28px 0 0; }
+.plot { position: relative; display: flex; flex-direction: column; }
+.plot-stones { display: flex; align-items: flex-end; gap: 10px; padding: 0 6px; min-height: 156px; }
+.ground {
+  height: 18px; margin-top: -2px;
+  background: linear-gradient(to bottom, #3a4566 0, #252c48 2px, transparent 18px);
+  border-radius: 50% 50% 0 0 / 14px 14px 0 0;
 }
+.sign { margin-top: 4px; padding-left: 6px; }
+.sign b { display: block; font: 600 13px var(--sans); color: var(--bone); }
+.sign span { font: italic 14px var(--serif); color: var(--mist); }
 
-.soil {
-  fill: var(--soil);
-}
+/* outside the fence: GHOST wisps */
+.outside { position: relative; padding: 40px 0 0 30px; }
+.fence { position: absolute; left: 0; top: 30px; bottom: 0; width: 1px; background: linear-gradient(to bottom, transparent, #eae4d340 15%, #eae4d340 80%, transparent); }
+.outside h2 { font: italic 15px var(--serif); color: var(--mist); margin: 0 0 4px; font-weight: 400; }
+.outside p { margin: 0 0 18px; font-size: 13px; color: var(--mist); max-width: 26ch; }
 
+/* ---------- stones ---------- */
 .grave {
-  fill: var(--grave-dark);
+  position: relative; background: none; border: 0; padding: 0; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; width: 76px;
+  opacity: 0; transform: translateY(14px);
+  animation: settle .7s cubic-bezier(.2,.7,.2,1) forwards;
+  animation-delay: calc(var(--i, 0) * 55ms + 350ms);
+}
+.settled .grave { animation: none; opacity: 1; transform: none; }
+@keyframes settle { to { opacity: 1; transform: none; } }
+.grave svg { display: block; overflow: visible; }
+.grave .name {
+  margin-top: 8px; font: 13px/1.25 var(--serif); color: var(--mist); text-align: center;
+  max-width: 104px; overflow-wrap: normal; word-break: keep-all; transition: color .25s;
+}
+.grave .status-word { margin-top: 2px; font: 600 10px/1.2 var(--sans); letter-spacing: .12em; color: var(--mist); }
+.grave:hover .name, .grave:focus-visible .name { color: var(--bone); }
+.grave .slab { fill: var(--stone); stroke: #eae4d32e; stroke-width: 1; transition: stroke .5s, filter .5s; }
+.grave .glyph { font: italic 16px var(--serif); fill: #eae4d366; text-anchor: middle; }
+.grave:hover .slab { stroke: #eae4d366; }
+.grave .moss { fill: var(--lichen); opacity: .55; }
+.grave .crack { stroke: var(--oxblood); stroke-width: 1.5; fill: none; }
+.grave .pit { width: 66px; height: 10px; margin-top: 2px; border-radius: 3px; background: #07091299; box-shadow: inset 0 2px 0 #c0645a66; }
+
+.status-alive .slab { stroke: #9db59a55; }
+.status-alive svg { opacity: .78; transition: opacity .3s; }
+.status-alive:hover svg { opacity: 1; }
+.status-haunted .slab { stroke: #7fe3d4aa; filter: drop-shadow(0 0 10px #7fe3d455); }
+.status-dead svg { transform: rotate(-7deg) translateY(6px); transform-origin: 50% 100%; }
+.status-dead .slab { stroke: #c0645a99; }
+
+.filtered { display: none !important; }
+
+/* ectoplasm: HAUNTED motion, a glow that rises and dips on its cycle */
+.ecto { position: absolute; left: 50%; bottom: 86px; width: 40px; height: 74px; transform: translateX(-50%); pointer-events: none; }
+.ecto::before, .ecto::after {
+  content: ""; position: absolute; left: 50%; bottom: 0; transform: translateX(-50%);
+  border-radius: 50% 50% 45% 45% / 60% 60% 40% 40%;
+  background: radial-gradient(closest-side, #7fe3d4cc, #7fe3d433 60%, transparent);
+  filter: blur(5px);
+}
+.ecto::before {
+  width: 34px; height: 64px;
+  animation: rise var(--rate) ease-in-out infinite;
+  animation-delay: calc(var(--offset, 0) * var(--rate) * -1);
+}
+.ecto::after {
+  width: 18px; height: 40px; bottom: 34px; opacity: .7;
+  animation: rise var(--rate) ease-in-out infinite;
+  animation-delay: calc((var(--offset, 0) + .5) * var(--rate) * -1);
+}
+@keyframes rise {
+  0%, 100% { opacity: 1; transform: translateX(-50%) translateY(0) scaleY(1); }
+  50% { opacity: var(--dip); transform: translateX(-50%) translateY(-6px) scaleY(1.08); }
+}
+.sev-low { --rate: 2s; --dip: .85; }
+.sev-medium { --rate: 1s; --dip: .7; }
+.sev-high { --rate: .5s; --dip: .5; }
+
+/* resurrection, played on the rescanned stone in live mode */
+.grave.rising svg { animation: lift .8s cubic-bezier(.3,1.4,.4,1); }
+@keyframes lift { 0% { transform: translateY(0); } 40% { transform: translateY(-8px); } 100% { transform: none; } }
+.grave.rising .slab { stroke: var(--lichen); filter: drop-shadow(0 0 14px #9db59a88); }
+
+/* GHOST: a will-o'-wisp outside the fence */
+.wisp { width: auto; flex-direction: row; gap: 12px; align-items: center; margin: 6px 0 22px; animation: settle .7s ease forwards; animation-delay: 900ms; }
+.settled .wisp { animation: none; opacity: 1; transform: none; }
+.wisp .orb {
+  position: relative; width: 14px; height: 14px; border-radius: 50%; flex: none;
+  background: radial-gradient(circle, #fff3d6 0, var(--wisp) 45%, #e7b65c00 72%);
+  box-shadow: 0 0 18px 6px #e7b65c55;
+  animation: wander 9s ease-in-out infinite;
+  animation-delay: calc(var(--offset, 0) * -9s);
+}
+@keyframes wander { 0%,100% { transform: translate(0,0); } 30% { transform: translate(5px,-7px); } 65% { transform: translate(-4px,-3px); } }
+.wisp .name { margin: 0; text-align: left; color: var(--bone); max-width: none; }
+.wisp .name small { display: block; font: 12px var(--sans); color: var(--mist); }
+.wisp .status-word { margin: 0; text-align: left; }
+
+/* ---------- drawer ---------- */
+.veil { position: fixed; inset: 0; background: #05070e88; opacity: 0; pointer-events: none; transition: opacity .3s; z-index: 9; }
+.veil.open { opacity: 1; pointer-events: auto; }
+.drawer {
+  position: fixed; z-index: 10; top: 0; right: 0; bottom: 0; width: min(560px, 100vw);
+  background: #191f35f2; backdrop-filter: blur(14px); border-left: 1px solid #ffffff1a;
+  transform: translateX(102%); visibility: hidden; transition: transform .42s cubic-bezier(.2,.8,.2,1), visibility 0s .42s;
+  overflow-y: auto; padding: 34px 34px 40px;
+}
+.drawer.open { transform: none; visibility: visible; transition: transform .42s cubic-bezier(.2,.8,.2,1); }
+.close { position: absolute; top: 18px; right: 18px; background: none; border: 1px solid #ffffff22; border-radius: 999px; width: 34px; height: 34px; cursor: pointer; color: var(--mist); }
+.state { font-size: 14px; color: var(--mist); display: flex; align-items: center; gap: 8px; }
+.state i { width: 8px; height: 8px; border-radius: 50%; }
+.drawer h2 { font: 400 34px/1.15 var(--serif); margin: 8px 0 4px; overflow-wrap: anywhere; }
+.drawer .where { color: var(--mist); font-size: 14px; margin: 0 0 26px; }
+.drawer h3 { font: 600 14px var(--sans); color: var(--bone); margin: 26px 0 10px; }
+.changes { list-style: none; padding: 0; margin: 0; }
+.changes li { padding: 12px 14px; border-radius: 8px; background: #ffffff08; border: 1px solid #ffffff12; margin-bottom: 8px; }
+.locs { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; color: var(--mist); }
+.locs code { justify-self: start; }
+.choice { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid #ffffff1f; border-radius: 10px; overflow: hidden; }
+.choice button { background: none; border: 0; padding: 12px; cursor: pointer; color: var(--mist); text-align: left; }
+.choice button + button { border-left: 1px solid #ffffff1f; }
+.choice button[aria-pressed="true"] { background: #ffffff10; color: var(--bone); }
+.choice small { display: block; font-size: 12px; color: var(--mist); }
+.diff { margin: 12px 0 0; border-radius: 8px; background: #0c0f1ccc; border: 1px solid #ffffff12; overflow-x: auto; font: 12.5px/1.6 var(--mono); padding: 10px 0; }
+.diff div { padding: 0 14px; white-space: pre; }
+.diff .add { background: #9db59a1f; color: #cfe3cc; }
+.diff .del { background: #c0645a24; color: #f0c2bc; }
+.diff .meta { color: var(--mist); }
+.notes { margin-top: 10px; font-size: 13px; color: var(--mist); }
+.command { margin: 12px 0 0; font-size: 14px; color: var(--mist); }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.primary { background: var(--bone); color: var(--night); border: 0; border-radius: 999px; padding: 10px 18px; font-weight: 600; cursor: pointer; }
+.primary:hover { background: #fff; }
+.primary:disabled { opacity: .6; cursor: default; }
+.ghostbtn { background: none; border: 1px solid #ffffff2a; border-radius: 999px; padding: 10px 16px; color: var(--bone); cursor: pointer; }
+.hint { padding: 14px 16px; border-radius: 8px; background: #ffffff08; border: 1px solid #ffffff12; }
+
+/* ---------- toast + footer ---------- */
+.toast {
+  position: fixed; left: 50%; bottom: 28px; z-index: 11; transform: translate(-50%, 20px); opacity: 0;
+  background: #222a46; border: 1px solid #9db59a55; color: var(--bone); padding: 12px 18px; border-radius: 999px;
+  transition: opacity .3s, transform .3s; font-size: 14px; box-shadow: 0 10px 30px #0006;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.foot { max-width: 1180px; margin: 0 auto; padding: 80px 32px 40px; color: var(--mist); font-size: 13px; }
+
+@media (max-width: 760px) {
+  .top { grid-template-columns: 1fr; padding: 28px 20px 0; }
+  .epitaph { max-width: 18ch; }
+  .controls { justify-content: flex-start; }
+  .yard { grid-template-columns: 1fr; padding: 0 20px; }
+  .plots { padding-right: 0; column-gap: 28px; }
+  .outside { border-top: 1px dashed #ffffff26; margin-top: 40px; padding: 24px 0 0; }
+  .fence { display: none; }
+  .moon { width: 64px; height: 64px; top: 20px; }
+  .drawer { top: auto; height: 86vh; width: 100vw; border-left: 0; border-top: 1px solid #ffffff1a; border-radius: 18px 18px 0 0; transform: translateY(102%); padding: 28px 22px; }
+  .drawer.open { transform: none; }
+  .choice { grid-template-columns: 1fr; }
+  .choice button + button { border-left: 0; border-top: 1px solid #ffffff1f; }
 }
 
-.ghost-body {
-  fill: var(--ghost-light);
-}
-
-.spirit-body {
-  fill: var(--ghost-light);
-  opacity: 0.85;
-}
-
-.status-word {
-  margin-top: 0.4rem;
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-}
-
-.subject {
-  font-size: 0.9rem;
-  overflow-wrap: anywhere;
-}
-
-/* A HAUNTED ghost flickers at 0.5, 1 or 2 flickers per second for low, medium or high severity. */
-.status-haunted.severity-low .ghost {
-  animation: flicker-low 2s ease-in-out infinite;
-}
-
-.status-haunted.severity-medium .ghost {
-  animation: flicker-medium 1s ease-in-out infinite;
-}
-
-.status-haunted.severity-high .ghost {
-  animation: flicker-high 0.5s ease-in-out infinite;
-}
-
-@keyframes flicker-low {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.85; }
-}
-
-@keyframes flicker-medium {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.7; }
-}
-
-@keyframes flicker-high {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
-}
-
-/* A GHOST is a spirit with no stone. It drifts down the left edge on a 24 s round trip, starting
-   at its offset from the finding ID, so the same finding always starts in the same place. */
-.status-ghost {
-  position: fixed;
-  top: 0;
-  left: 0.75rem;
-  width: 4.5rem;
-  padding: 0.25rem;
-  border-color: transparent;
-  background: transparent;
-  animation: wander 24s ease-in-out infinite;
-  animation-delay: calc(var(--wander-offset, 0) * -24s);
-}
-
-.status-ghost .art {
-  width: 4rem;
-  height: 5rem;
-}
-
-@keyframes wander {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(75vh); }
+/* reduced motion: no animation or transition, and the same information */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .grave, .wisp, .moon { opacity: 1; transform: none; }
+  .status-dead svg { transform: rotate(-7deg) translateY(6px); }
 }
