@@ -216,7 +216,7 @@ Working rules for every task:
   - Tests in `tests/test_cli.py`: it prints the diff and exits 0; it changes no file; an unknown ID and a non-HAUNTED finding exit 2 with a message on standard error.
   - _Requirements: 12.1, 12.2, 12.5_
 
-- [ ] 4.7 Demo checkpoint for Slice 3
+- [x] 4.7 Demo checkpoint for Slice 3
   - In a temporary copy of candy_ledger with one signature drift: `revenant fix <id> --direction code --path <copy>` prints a diff. `git apply` it inside the copy, scan again: ALIVE, exit 0.
   - _Requirements: 11.5, 12.2_
 
