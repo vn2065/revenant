@@ -15,7 +15,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Tests: 1,408 pass with warnings as errors (last full run, for spec-graveyard task 2.1, including its browser tests in Edge).
 - The root scan reports DEAD only for the eight spec-graveyard declarations, which have no code yet. Every drift-detector-core declaration is ALIVE. After task 6.5 the root scan reports ALIVE 80, HAUNTED 0, DEAD 8, GHOST 0 and no warnings.
 - Slice 2 numbering: 3.6 wording, 3.7 `--show-alive`, 3.8 warnings, 3.9 JSON, 3.10 trailing comment tags (new), 3.11 candy comment tags, 3.12 demo.
-- spec-graveyard: requirements final (16 requirements), with design.md and tasks.md written in f3685a2. Task 1 (static report) is done: 1.1 page template and data, 1.2 messages from the shared wording, and 1.3 `scan --format html`. Task 2.1 (status appearance and night palette) is done, with browser tests. Next is task 2.2. Its task 3.3 needs drift-detector-core task 5.2 (`apply_fix_plan`, done), and its task 1.2 needs task 3.6 (wording, done).
+- spec-graveyard: requirements final (16 requirements), with design.md and tasks.md written in f3685a2. Task 1 (static report) is done: 1.1 page template and data, 1.2 messages from the shared wording, and 1.3 `scan --format html`. Task 2.1 (status appearance and night palette, 37652d2) is done, with browser tests. The user then asked for a redesign that ports `.kiro/specs/spec-graveyard/reference/graveyard-prototype.html`. Its spec is written (requirements, design and tasks, tasks 2.1 to 2.9). The redesign replaces the visuals of 2.1. Next is drift-detector-core task 7.1 (finding kind) and 7.2 (requirement titles), then spec-graveyard task 2.3. Its task 3.3 needs drift-detector-core task 5.2 (`apply_fix_plan`, done), and its task 1.2 needs task 3.6 (wording, done).
 - The user asked on Nov 15 to finish Slices 3 to 5 that day, instead of the Nov 18 to 20 targets. spec-graveyard runs Nov 20 to 22, static mode first. A minimal "contracts" spec runs Nov 23 to 24. The Kiro Crew App is deferred unless time remains.
 
 ## Task log
@@ -69,7 +69,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 | 3cd73e4 | 6.3 | End-to-end example tests in `tests/examples/test_candy_ledger.py`: main has only ALIVE findings and exits 0; the haunted branch, extracted with `git archive` into a temporary folder, gives the seeded findings and exits 1; SEEDED_DRIFT.md names every seeded ID (Requirements 17.3, 17.5, 17.7) |
 | 16f170a | 6.4 | Property tests in `tests/test_engine.py` (Requirements 5.5, 10.3, 15.1, 15.3): shuffling the file discovery order gives byte-identical JSON; blank lines and unrelated functions keep every finding ID. Both also pass under the thorough profile |
 | df57e69 | Housekeeping | Markdown report: each non-ALIVE finding shows its ID; HAUNTED findings with proposals show the code and spec `--apply` commands, with `--path` when the scan folder is not `.` |
-| pending | spec-graveyard 2.1 | Status appearance and night palette: each headstone is a button with its status class and word; ALIVE is upright, HAUNTED has a flickering ghost (0.5, 1 or 2 flickers per second with dips of 15, 30 and 50 percent), DEAD is cracked over an open grave, GHOST drifts down the left edge on a 24 s loop from its FNV-1a offset. Browser tests in Edge (Requirements 1.1 to 1.7, 12.2) |
+| pending | spec-graveyard redesign 2.1 | Redesign spec and the reference prototype (`reference/graveyard-prototype.html`). Requirements 1 to 8, 10 and 12 revised; Requirements 17 to 19 added (stone shape by kind, plots and signs, headline and tally). Requirement IDs kept, so the design blocks and tags still line up. Tasks 2.2 to 2.9 replace the visual tasks of 2.1 |
+| 37652d2 | spec-graveyard 2.1 | Status appearance and night palette: each headstone is a button with its status class and word; ALIVE is upright, HAUNTED has a flickering ghost (0.5, 1 or 2 flickers per second with dips of 15, 30 and 50 percent), DEAD is cracked over an open grave, GHOST drifts down the left edge on a 24 s loop from its FNV-1a offset. Browser tests in Edge (Requirements 1.1 to 1.7, 12.2) |
 | d815c86 | spec-graveyard 1.3 | `revenant scan --format html` writes the static page to standard output as UTF-8, with the scan exit codes (0, 1, 2). The CLI imports no FastAPI or uvicorn, and 200 findings fit in 300 KB (Requirements 8.1, 8.6, 13.1, 14.1) |
 | dc851f6 | spec-graveyard 1.2 | Messages from the shared wording: the page data gives, for each finding ID, the sentences `describe_difference` gives for its differences; a test checks each one against the Markdown report (Requirements 5.2, 8.3) |
 | 093afb8 | spec-graveyard 1.1 | Page template and data: `render_static_page` embeds the report as escaped compact JSON in a template with one CSS and one JS placeholder each (Requirements 8.2, 8.3, 12.1, 12.3); tests for determinism, escaping, outside references, tokens and paths |
@@ -202,10 +203,18 @@ This file is the project memory. Update it in the same commit as each task: add 
 - `messages` comes from `describe_difference`, the same function the Markdown report uses (task 1.2).
 - The ghost offset is FNV-1a over the UTF-8 bytes of the finding ID, modulo 1000, divided by 1000, computed in the script and set as `--wander-offset`. The CSS starts the 24 s wander at `offset * -24s`. The browser test checks the published FNV-1a vector for `a` (0.22).
 - Flicker periods are 2 s, 1 s and 0.5 s for low, medium and high severity, with the opacity dipping to 0.85, 0.70 and 0.50. Only HAUNTED ghosts flicker. Reason: 2 flickers per second is the fastest the requirements allow, so no period is shorter than 0.5 s.
-- A GHOST has no stone. It is a fixed element in a left-edge column that moves vertically on a 24 s round trip. Limit: the spec asks for a wander along the page edges, and this version moves along one edge only. Other edges are not covered.
+- Superseded by the redesign: the left-edge ghost column is gone. GHOST findings are wisps in the Outside the fence column (requirements 1.5 and 17).
 - Playwright is in the `dev` extra, and tech.md has its justification line. Task 4.1 still adds the `graveyard` extra. The browser tests were added in 2.1 because they need Playwright now. Reason: the task 4.1 check says the extras must list exactly their packages, and 2.1 needs `playwright` installed to run.
 - Browser tests use the installed Edge (`channel="msedge"`) and carry the `browser` marker, which is registered in pyproject.toml. Reason: `filterwarnings = error` turns an unregistered marker into a failure.
 - Edge 157 headless ran the tests on this machine. Playwright 1.65.2 is installed in `.venv`.
+
+### Spec-graveyard redesign (tasks 2.1 to 2.9)
+
+- The reference prototype is the visual reference, kept in `.kiro/specs/spec-graveyard/reference/`. Its differences from the spec are listed in requirements.md, Decisions: a choice in place of side-by-side diffs, selects kept, "Hide alive" wording, no `url(`, copy buttons in the static form, live Resurrect.
+- The stone shape comes from a `kind` field on findings (drift-detector-core Requirement 20). The reason is that capitalisation does not tell a function from a class or a model.
+- Requirement titles come from the report (`requirement_titles`, keyed `spec/REQ-N`). The reason is that the page must not read requirements.md.
+- GHOST findings sit in an "Outside the fence" column, which replaces the edge wander of the first version.
+- Requirement IDs are unchanged, and new requirements are numbered after 16, so no existing tag needs a change.
 
 ### Process rules
 
@@ -273,7 +282,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 ## Next
 
 1. The `haunted` branch must be rebased onto main whenever main gets new commits, so that it still differs only in `examples/candy_ledger/`.
-2. spec-graveyard, from task 2.2 (resurrection and header counts) through 2.7, then the live server (3.1 to 3.6) and delivery (4.1 to 4.5). Its design and tasks are in f3685a2.
+2. drift-detector-core tasks 7.1 (finding kind) and 7.2 (requirement titles), which spec-graveyard task 2.2 needs. Then the redesign of spec-graveyard, tasks 2.3 to 2.9, then the live server (3.1 to 3.6) and delivery (4.1 to 4.5).
 5. A minimal "contracts" spec, Nov 23 to 24.
 6. The Kiro Crew App is deferred unless time remains.
 7. At the next session start, save a `.py` file and check that the save hook shows the summary. If it does not, switch the hook to an agent action.

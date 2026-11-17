@@ -1,21 +1,22 @@
 # Implementation Plan: spec-graveyard
 
-The plan builds the static report first, then the browser behaviour, then the live server, then delivery. Each task ships its own tests and ends with a check you can run. The plan depends on `drift-detector-core` for the Report model, the wording (task 3.6 there) and the fix path (`apply_fix_plan`, task 5.2 there). There is no target date yet.
+The plan builds the static report first, then the redesigned browser behaviour, then the live server, then delivery. Each task ships its own tests and ends with a check you can run. The plan depends on `drift-detector-core` for the Report model, the wording (task 3.6 there), the fix path (`apply_fix_plan`, task 5.2 there) and the finding kind and requirement titles (tasks 7.1 and 7.2 there). There is no target date yet.
 
 Working rules for every task:
 
 - Test thoroughly before finishing the task, as the Testing section of `tech.md` describes: every listed criterion, edge cases and error paths, the whole suite passing with warnings as errors, and the task's check.
 - Browser tests are marked `browser` and run from the `dev` extra. Locally they use the installed Edge (`channel="msedge"`). CI downloads Chromium and Firefox.
-- Tag new Python code with `@implements("spec-graveyard/REQ-x")`. Qualified IDs are required, because `drift-detector-core` also defines `REQ-1` to `REQ-18`.
+- Tag new Python code with `@implements("spec-graveyard/REQ-x")`. Qualified IDs are required, because `drift-detector-core` also defines `REQ-1` to `REQ-21`.
 - Commit when the task is done, one commit per task, with a message naming the task and what it did, and no co-author or AI trailers.
 - Update `.kiro/steering/progress-and-decisions.md` in the same commit: the task log, each decision with its reason, and each limit found.
 - Never change the seeded drift on the `haunted` branch (see `examples.md`). Demos run on temporary copies.
+- Rebase `haunted` onto `main` after each commit on `main`, and check that `git diff --stat main haunted` lists only the two seeded files.
 
 - [ ] 1. Static report
 
 - [x] 1.1 Page template and data
   - `graveyard/page.py`: `render_static_page` fills the template with one compact JSON object, escaped for use inside a script element (`<`, `>`, `&`, U+2028 and U+2029 become `\uXXXX`). `graveyard/assets/graveyard.html`, `graveyard.css` and `graveyard.js` hold the skeleton, the styles and the script, each with its requirements in a comment at the top.
-  - Tests in `tests/graveyard/test_page.py`: two calls with the same report give identical bytes; a subject that contains `</script>` and a U+2028 stays inside the data element; the output holds no token, no absolute path and no time; no `http`, `https`, `//`, `src=`, `href=`, `url(` or `@import` refers outside the file, except the SVG namespace.
+  - Tests in `tests/graveyard/test_page.py`: two calls with the same report give identical bytes; a subject that contains `</script>` and a U+2028 stays inside the data element; the output holds no token, no absolute path and no time; no `http`, `https`, `//`, `src=`, `href=`, `url(` or `@import` refers outside the file.
   - _Requirements: 8.2, 8.3, 12.1, 12.3_
 
 - [x] 1.2 Messages from the shared wording
@@ -24,45 +25,57 @@ Working rules for every task:
   - _Requirements: 5.2, 8.3_
 
 - [x] 1.3 CLI `scan --format html` and the size budget
-  - `cli.py`: `--format html` writes the static page to standard output as UTF-8 bytes, with the exit codes of Requirement 13 in `drift-detector-core`. `--format json` keeps its own message until its task.
+  - `cli.py`: `--format html` writes the static page to standard output as UTF-8 bytes, with the exit codes of Requirement 13 in `drift-detector-core`.
   - Tests with `CliRunner`: the output starts with `<!doctype html>`; exit codes 0, 1 and 2 follow the findings and errors; a generated report of 200 findings is smaller than 300 KB; the module imports no FastAPI or uvicorn.
   - _Requirements: 8.1, 8.6, 13.1, 14.1_
 
-- [ ] 2. Page behaviour
+- [ ] 2. Page behaviour (redesign)
 
-- [x] 2.1 Status appearance and the night palette
-  - CSS for the flicker at 0.5, 1 and 2 flickers per second, with opacity dips of 15%, 30% and 50%; the upright stone, the cracked stone over an open grave, and the wandering ghost. The ghost's start offset is the FNV-1a hash of the finding ID modulo 1000, divided by 1000. The status word is always visible.
-  - Browser tests: each status has its class and its word; the flicker period is the one for its severity; the page has no animation faster than two flickers per second.
-  - _Requirements: 1.1 to 1.7, 12.2_
+The redesign ports `reference/graveyard-prototype.html` and replaces the first version of the visuals. Task 2.1 of the first plan (status appearance, commit 37652d2) is superseded by tasks 2.3 and 2.4 below.
 
-- [ ] 2.2 Resurrection and header counts
-  - The resurrection class for 0.8 s when a finding changes to ALIVE after the first load, and never on the first load. Header counts tween over 0.4 s. The UNTRACED count sits in its own element with its requirement IDs.
-  - Browser tests: first load has no resurrection class; a changed status to ALIVE gets the class for 0.8 s; the counts match the report; UNTRACED is labelled as a count.
-  - _Requirements: 2.1 to 2.3, 3.1 to 3.4_
+- [x] 2.1 Redesign spec and reference prototype
+  - Adds `reference/graveyard-prototype.html`, the visual reference. Revises `requirements.md` (Requirements 1 to 8, 10 and 12, and new Requirements 17 to 19) and `design.md`. Keeps every requirement ID, so the `@implements` tags and the design blocks still line up. Records the differences from the reference in the Decisions section.
+  - Check: `git diff --stat` shows only the reference file and the three spec documents, plus the progress file.
+  - _Requirements: all, as revised_
 
-- [ ] 2.3 Grouping, toggle, filters and search
-  - Sections by spec, then by requirement in numeric order, then the Ghosts section. Within a requirement, HAUNTED and DEAD headstones come before ALIVE ones. A "Hide ALIVE" toggle with `aria-pressed`. Status and spec selects. A case-insensitive search over the subject, the requirement IDs and the file path. A match count in an `aria-live` paragraph.
-  - Browser tests: order within a requirement; the toggle removes ALIVE headstones and back; each filter and the search narrow the list; the count matches.
-  - _Requirements: 4.1 to 4.6_
+- [ ] 2.2 Finding kind and requirement titles (drift-detector-core tasks 7.1 and 7.2)
+  - This task depends on drift-detector-core. The graveyard uses the `kind` field of each finding and the `requirement_titles` object of the report.
+  - Check: the static page built from a scan of `examples/candy_ledger` carries a kind for every finding and a title for each requirement that has one.
+  - _Requirements: 17.4, 18.1_
 
-- [ ] 2.4 Detail panel and fix commands
-  - The panel with ID, status, severity, requirement IDs, both locations and the sentences. A HAUNTED finding shows two diffs side by side, labelled "Update spec" and "Update code", with notes. A DEAD or GHOST finding shows its hint and no diff. The static form shows `revenant fix <id> --direction <d> --apply` as text and no button.
-  - Browser tests: two diff columns for HAUNTED; hint and no diff for DEAD and GHOST; no button in the static form.
-  - _Requirements: 5.1 to 5.5, 8.4_
+- [ ] 2.3 Static layout: moon, fog, plots, signs, outside column and names
+  - Port the reference's layout into `graveyard.html`, `graveyard.css` and `graveyard.js`: the moon, the two fog bands, the header with the headline and the tally, the yard with the plots and the Outside the fence column, and the sign under each plot. The reference's `url(#stoneFill)` becomes a plain fill, so the page has no `url(`. Stones take their shape from `kind`. Names break only after an underscore.
+  - Tests in `tests/graveyard/`: each kind has its shape and glyph; the sign shows the ID and the title; the name markup breaks only after `_`; the palette tokens are exact; every text element meets a contrast of 4.5:1; the page has no `url(`.
+  - _Requirements: 1.2, 1.4, 1.6, 17.1 to 17.3, 17.5, 18.1 to 18.3_
 
-- [ ] 2.5 Keyboard navigation and focus
-  - A roving `tabindex`; up and down arrows move the selection; Enter or Space opens the panel; Escape closes it and returns focus to the headstone; `/` focuses the search box when no text field has focus; a 3 px outline on `:focus-visible`.
-  - Browser tests: each key; focus returns to the headstone; every control has a label.
+- [ ] 2.4 Status motion: ectoplasm, wisps and phases
+  - HAUNTED shows rising ectoplasm, with cycles of 2, 1 and 0.5 s and dips of 0.85, 0.70 and 0.50. GHOST shows a wisp in the Outside the fence column on a 9 s loop. Each phase comes from the FNV-1a hash of the finding ID, as the `--offset` property.
+  - Browser tests: the period and the dip for each severity (`getAnimations`); no animation faster than two cycles per second; the FNV-1a value of the sample IDs, including `a` = 0.22; the wisp is in the Outside the fence column and not in a plot.
+  - _Requirements: 1.3, 1.5, 1.7, 12.2_
+
+- [ ] 2.5 Detail drawer, copy actions and live Resurrect
+  - The drawer shows the ID, status, severity, requirement IDs, spec and code locations, "What drifted" (from `messages`), "What to do" for DEAD and GHOST, "Where", and "Bring it back" with the choice "Update code" or "Update spec" for HAUNTED, showing that direction's diff and notes. The static form shows the command as text with "Copy command" and "Copy diff". Live mode shows "Resurrect", which posts to `/api/fix`, and then plays the resurrection on the stone of the returned report when the finding is ALIVE.
+  - Browser tests: the sentences match `messages`; the choice switches the diff; the notes show; DEAD and GHOST show a hint and no diff; the static drawer has no apply button; the copy buttons write the command and the diff text; in live mode, a stubbed endpoint (Playwright routes for the page and `/api/fix`) returns ALIVE and the resurrection plays on that stone.
+  - _Requirements: 2.1, 2.4, 5.1 to 5.5, 8.4, 10.1_
+
+- [ ] 2.6 Grouping, filters, search, toggle and counts
+  - The plots follow spec and requirement order, and HAUNTED and DEAD stones come before ALIVE ones. The "Hide alive" toggle with `aria-pressed`, the status and spec selects, the search and the `aria-live` count. The header counts tween over 0.4 s. The UNTRACED count sits in its own element with its IDs.
+  - Browser tests: order inside a plot; the toggle removes ALIVE stones and back; each select and the search narrow the list; the count matches; the headline and tally match the summary.
+  - _Requirements: 2.3, 3.1 to 3.4, 4.1 to 4.6, 19.1 to 19.4_
+
+- [ ] 2.7 Keyboard navigation and focus
+  - A roving `tabindex` over the stones and wisps; up and down arrows move the selection; Enter or Space opens the drawer; Escape closes it and returns focus to the stone; `/` focuses the search box when no text field has focus; a 3 px outline on `:focus-visible`.
+  - Browser tests: each key; focus returns to the stone that opened the drawer; every control has a label.
   - _Requirements: 6.1 to 6.4_
 
-- [ ] 2.6 Reduced motion
+- [ ] 2.8 Reduced motion
   - A media query removes every animation and transition; the script sets the counts at once when `prefers-reduced-motion: reduce` matches.
-  - Browser tests, with reduced motion emulated: no animation runs; counts change at once; the status word is still shown.
+  - Browser tests, with reduced motion emulated: no animation runs; counts change at once; the status words are still shown.
   - _Requirements: 7.1 to 7.3_
 
-- [ ] 2.7 Static report acceptance
-  - Check that the static report offers Requirements 1 to 7, except fixing and live updates, on the candy_ledger example.
-  - Browser test on the static report of the example, with the checks of tasks 2.1 to 2.6 (except fixing and live updates).
+- [ ] 2.9 Static report acceptance
+  - Check that the static report offers Requirements 1 to 8, except live resurrection and live updates, on the `candy_ledger` example, on main and on `haunted`.
+  - Browser test on the static report of the example, with the checks of tasks 2.3 to 2.8 (except live resurrection and live updates).
   - _Requirements: 8.5_
 
 - [ ] 3. Live server
@@ -87,19 +100,19 @@ Working rules for every task:
   - Tests: uvicorn is monkeypatched to receive `host="127.0.0.1"` and the port; a busy port exits 2 and names the port; with the server module made unimportable, the command prints the install command and exits 2.
   - _Requirements: 9.1 to 9.3, 9.5, 14.2, 14.3_
 
-- [ ] 3.5 Live page: polling, fixing and updates
-  - `render_live_page` embeds the token and the content version. The script polls `/api/layout` every 2 s while the tab is visible, stops while hidden and asks once when visible again. A changed stamp fetches `/api/report`. A changed status animates. A 409 refreshes the page and says so. Errors replace the findings. "Update spec" and "Update code" send the fix request.
-  - Browser tests: polling stops while the tab is hidden (visibility emulated); a fix button updates the headstone to ALIVE; a 409 shows the refresh message; errors replace the findings.
+- [ ] 3.5 Live page: polling, Resurrect and updates
+  - `render_live_page` embeds the token and the content version. The script polls `/api/layout` every 2 s while the tab is visible, stops while hidden and asks once when visible again. A changed stamp fetches `/api/report`. A changed status animates. A 409 refreshes the page and says so. Errors replace the findings. "Resurrect" in the drawer sends the fix request for the chosen direction (task 2.5 provides the button and the request).
+  - Browser tests: polling stops while the tab is hidden (visibility emulated); Resurrect turns the stone ALIVE; a 409 shows the refresh message; errors replace the findings.
   - _Requirements: 10.1, 11.1, 11.2, 11.5, 11.6_
 
 - [ ] 3.6 Resurrection timing on the live page
-  - Browser test on a temporary copy of the haunted example: click "Update spec" on one HAUNTED finding and measure the time until the ALIVE headstone's resurrection animation ends. The time must be under 3 s.
+  - Browser test on a temporary copy of the haunted example: press "Resurrect" on one HAUNTED finding and measure the time until the ALIVE stone's resurrection animation ends. The time must be under 3 s.
   - _Requirements: 2.1, 15.2_
 
 - [ ] 4. Delivery
 
 - [ ] 4.1 Extras and dependency lines
-  - `pyproject.toml`: the `graveyard` extra (`fastapi`, `uvicorn`) and the `dev` extra (`playwright`). `tech.md` gets one justification line per dependency, and its FastAPI line now says that the `graveyard` extra is optional. The core package still runs without them.
+  - `pyproject.toml`: the `graveyard` extra (`fastapi`, `uvicorn`). The `dev` extra already holds `playwright` (task 2.1 of the first plan). `tech.md` gets one justification line for each new dependency, and its FastAPI line now says that the `graveyard` extra is optional. The core package still runs without them.
   - Tests: the extras parse and list exactly these packages; `revenant scan --format html` runs in an environment without FastAPI.
   - _Requirements: 14.1, 14.4, 14.5_
 
@@ -119,5 +132,5 @@ Working rules for every task:
   - _Requirements: 16.1, 14.5_
 
 - [ ] 4.5 Demo checkpoint
-  - On the `haunted` branch (available after `drift-detector-core` task 6.2): `revenant graveyard examples/candy_ledger`, press "Update spec" on one HAUNTED finding, and watch it turn ALIVE in under 3 s. Record the measured time in the progress notes.
+  - On the `haunted` branch (available after `drift-detector-core` task 6.2): `revenant graveyard examples/candy_ledger`, press "Resurrect" on one HAUNTED finding, and watch it turn ALIVE in under 3 s. Record the measured time in the progress notes.
   - _Requirements: 15.1, 15.2_

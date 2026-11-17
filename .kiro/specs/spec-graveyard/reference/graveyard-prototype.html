@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revenant: candy-ledger</title>
+<style>
+:root {
+  --night: #161b2e;
+  --night-deep: #10142290;
+  --horizon: #232b48;
+  --stone: #2a3150;
+  --stone-dark: #1e2440;
+  --bone: #eae4d3;
+  --mist: #9097ad;
+  --lichen: #9db59a;
+  --ecto: #7fe3d4;
+  --oxblood: #c0645a;
+  --wisp: #e7b65c;
+  --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+  --mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background:
+    radial-gradient(520px 340px at calc(100% - 120px) 70px, #eae4d31a, transparent 70%),
+    linear-gradient(to bottom, var(--night) 0, var(--night) 280px, var(--horizon) 900px, #1a2038 100%);
+  background-attachment: fixed;
+  color: var(--bone);
+  font: 15px/1.55 var(--sans);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--bone); outline-offset: 3px; border-radius: 4px; }
+code { font-family: var(--mono); font-size: .92em; color: var(--bone); background: #ffffff10; padding: .05em .35em; border-radius: 3px; }
+
+/* ---------- header ---------- */
+.top {
+  position: relative; z-index: 3; padding-right: 180px !important;
+  max-width: 1180px; margin: 0 auto; padding: 40px 32px 0;
+  display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: end;
+}
+.brand { font-family: var(--serif); font-size: 17px; color: var(--mist); margin: 0 0 18px; letter-spacing: .01em; }
+.brand b { color: var(--bone); font-weight: 600; }
+.epitaph {
+  font-family: var(--serif); font-weight: 400;
+  font-size: clamp(28px, 3.4vw, 42px); line-height: 1.14; letter-spacing: -.01em;
+  margin: 0; max-width: 26ch; text-wrap: balance;
+}
+.tally { margin: 14px 0 0; color: var(--mist); font-size: 14px; }
+.tally span { white-space: nowrap; margin-right: 14px; }
+.tally i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.search {
+  background: #ffffff0d; border: 1px solid #ffffff1f; color: var(--bone);
+  border-radius: 999px; padding: 7px 14px; width: 190px; font: 14px var(--sans);
+}
+.search::placeholder { color: var(--mist); }
+.toggle {
+  background: transparent; border: 1px solid #ffffff1f; border-radius: 999px;
+  padding: 7px 14px; font-size: 14px; color: var(--mist); cursor: pointer;
+  transition: color .2s, border-color .2s, background .2s;
+}
+.toggle[aria-pressed="true"] { color: var(--bone); border-color: #ffffff4d; background: #ffffff0f; }
+
+/* ---------- scene ---------- */
+.scene { position: relative; padding-top: 40px; isolation: isolate; }
+.sky { display: none; }
+.moon {
+  position: absolute; z-index: 0; top: 34px; right: max(5vw, 36px);
+  width: 92px; height: 92px; border-radius: 50%;
+  background: radial-gradient(circle at 38% 36%, #f6f1e2 0%, #e6dfca 55%, #cfc6ad 100%);
+  box-shadow: 0 0 60px 8px #eae4d326, inset -10px -8px 0 #00000014;
+  opacity: 0; animation: moonrise 1.6s .1s ease-out forwards;
+}
+.moon::before, .moon::after { content: ""; position: absolute; border-radius: 50%; background: #00000012; }
+.moon::before { width: 16px; height: 16px; top: 26px; left: 50px; }
+.moon::after { width: 10px; height: 10px; top: 56px; left: 30px; }
+@keyframes moonrise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+.fog { position: absolute; left: -20%; right: -20%; height: 200px; pointer-events: none; z-index: 2; filter: blur(28px); opacity: .5; }
+.fog.f1 { bottom: 40px; background: radial-gradient(50% 50% at 30% 60%, #c9d0e61f, transparent 70%), radial-gradient(40% 50% at 75% 50%, #c9d0e617, transparent 70%); animation: drift 70s linear infinite alternate; }
+.fog.f2 { bottom: -30px; background: radial-gradient(45% 60% at 55% 50%, #c9d0e61c, transparent 70%); animation: drift 95s linear infinite alternate-reverse; }
+@keyframes drift { from { transform: translateX(-6%); } to { transform: translateX(6%); } }
+
+.yard { position: relative; z-index: 1; max-width: 1180px; min-height: 420px; margin: 0 auto; padding: 0 32px; display: grid; grid-template-columns: 1fr 230px; gap: 0; }
+.plots { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 30px; row-gap: 40px; padding: 40px 28px 0 0; }
+.plot { position: relative; display: flex; flex-direction: column; }
+.plot-stones { display: flex; align-items: flex-end; gap: 10px; padding: 0 6px; height: 156px; }
+.ground {
+  height: 18px; margin-top: -2px;
+  background: linear-gradient(to bottom, #3a4566 0, #252c48 2px, transparent 18px);
+  border-radius: 50% 50% 0 0 / 14px 14px 0 0;
+}
+.sign { margin-top: 4px; padding-left: 6px; }
+.sign b { display: block; font: 600 13px var(--sans); color: var(--bone); }
+.sign span { font: italic 14px var(--serif); color: var(--mist); }
+
+/* fence + unconsecrated ground */
+.outside { position: relative; padding: 40px 0 0 30px; }
+.fence { position: absolute; left: 0; top: 30px; bottom: 0; width: 1px; background: linear-gradient(to bottom, transparent, #eae4d340 15%, #eae4d340 80%, transparent); }
+.outside h2 { font: italic 15px var(--serif); color: var(--mist); margin: 0 0 4px; font-weight: 400; }
+.outside p { margin: 0 0 18px; font-size: 13px; color: var(--mist); max-width: 26ch; }
+
+/* ---------- graves ---------- */
+.grave {
+  position: relative; background: none; border: 0; padding: 0; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; width: 76px;
+  opacity: 0; transform: translateY(14px);
+  animation: settle .7s cubic-bezier(.2,.7,.2,1) forwards;
+  animation-delay: calc(var(--i) * 55ms + 350ms);
+}
+@keyframes settle { to { opacity: 1; transform: none; } }
+.grave svg { display: block; overflow: visible; }
+.grave .name {
+  margin-top: 8px; font: 13px/1.25 var(--serif); color: var(--mist); text-align: center;
+  max-width: 104px; overflow-wrap: normal; word-break: keep-all; transition: color .25s;
+}
+.grave:hover .name, .grave:focus-visible .name { color: var(--bone); }
+.grave .slab { fill: url(#stoneFill); stroke: #eae4d32e; stroke-width: 1; transition: stroke .5s, filter .5s; }
+.grave .glyph { font: italic 16px var(--serif); fill: #eae4d366; text-anchor: middle; }
+.grave:hover .slab { stroke: #eae4d366; }
+.grave.ALIVE { --tone: var(--lichen); }
+.grave.ALIVE .slab { stroke: #9db59a55; }
+.grave.ALIVE svg { opacity: .78; transition: opacity .3s; }
+.grave.ALIVE:hover svg { opacity: 1; }
+.grave .moss { fill: var(--lichen); opacity: .55; }
+.grave.HAUNTED .slab { stroke: #7fe3d4aa; filter: drop-shadow(0 0 10px #7fe3d455); }
+.grave.HAUNTED .name { color: var(--bone); }
+.grave.DEAD svg { transform: rotate(-7deg) translateY(6px); transform-origin: 50% 100%; }
+.grave.DEAD .slab { stroke: #c0645a99; }
+.grave.DEAD .crack { stroke: var(--oxblood); stroke-width: 1.5; fill: none; }
+.grave.DEAD .name { color: var(--bone); }
+.pit { width: 66px; height: 10px; margin-top: 2px; border-radius: 3px; background: #07091299; box-shadow: inset 0 2px 0 #c0645a66; }
+
+/* ectoplasm: status motion for HAUNTED */
+.ecto { position: absolute; left: 50%; bottom: 86px; width: 40px; height: 74px; transform: translateX(-50%); pointer-events: none; }
+.ecto::before, .ecto::after {
+  content: ""; position: absolute; left: 50%; bottom: 0; transform: translateX(-50%);
+  border-radius: 50% 50% 45% 45% / 60% 60% 40% 40%;
+  background: radial-gradient(closest-side, #7fe3d4cc, #7fe3d433 60%, transparent);
+  filter: blur(5px);
+}
+.ecto::before { width: 34px; height: 64px; animation: rise var(--rate) ease-in-out infinite; }
+.ecto::after { width: 18px; height: 40px; bottom: 34px; opacity: .7; animation: rise var(--rate) ease-in-out calc(var(--rate) / -2) infinite; }
+@keyframes rise {
+  0%, 100% { opacity: 1; transform: translateX(-50%) translateY(0) scaleY(1); }
+  50% { opacity: var(--dip); transform: translateX(-50%) translateY(-6px) scaleY(1.08); }
+}
+.sev-low { --rate: 2s; --dip: .85; }
+.sev-medium { --rate: 1s; --dip: .7; }
+.sev-high { --rate: .5s; --dip: .5; }
+
+/* resurrection */
+.grave.rising .ecto { animation: release .8s ease-out forwards; }
+.grave.rising .ecto::before, .grave.rising .ecto::after { animation: none; }
+@keyframes release { to { opacity: 0; transform: translateX(-50%) translateY(-70px) scale(.6); filter: blur(6px); } }
+.grave.rising svg { animation: lift .8s cubic-bezier(.3,1.4,.4,1); }
+@keyframes lift { 0% { transform: translateY(0); } 40% { transform: translateY(-8px); } 100% { transform: none; } }
+.grave.rising .slab { stroke: var(--lichen); filter: drop-shadow(0 0 14px #9db59a88); }
+
+/* GHOST: will-o'-wisp outside the fence */
+.wisp { width: auto; flex-direction: row; gap: 12px; align-items: center; margin: 6px 0 22px; opacity: 0; animation: settle .7s ease forwards; animation-delay: 900ms; }
+.wisp .orb {
+  position: relative; width: 14px; height: 14px; border-radius: 50%; flex: none;
+  background: radial-gradient(circle, #fff3d6 0, var(--wisp) 45%, #e7b65c00 72%);
+  box-shadow: 0 0 18px 6px #e7b65c55;
+  animation: wander 9s ease-in-out infinite;
+}
+@keyframes wander { 0%,100% { transform: translate(0,0); } 30% { transform: translate(5px,-7px); } 65% { transform: translate(-4px,-3px); } }
+.wisp .name { margin: 0; text-align: left; color: var(--bone); max-width: none; }
+.wisp .name small { display: block; font: 12px var(--sans); color: var(--mist); }
+
+.filtered { display: none !important; }
+
+/* ---------- drawer ---------- */
+.veil { position: fixed; inset: 0; background: #05070e88; opacity: 0; pointer-events: none; transition: opacity .3s; z-index: 9; }
+.veil.open { opacity: 1; pointer-events: auto; }
+.drawer {
+  position: fixed; z-index: 10; top: 0; right: 0; bottom: 0; width: min(560px, 100vw);
+  background: #191f35f2; backdrop-filter: blur(14px); border-left: 1px solid #ffffff1a;
+  transform: translateX(102%); visibility: hidden; transition: transform .42s cubic-bezier(.2,.8,.2,1), visibility 0s .42s;
+  overflow-y: auto; padding: 34px 34px 40px;
+}
+.drawer.open { transform: none; visibility: visible; transition: transform .42s cubic-bezier(.2,.8,.2,1); }
+.close { position: absolute; top: 18px; right: 18px; background: none; border: 1px solid #ffffff22; border-radius: 999px; width: 34px; height: 34px; cursor: pointer; color: var(--mist); }
+.state { font-size: 14px; color: var(--mist); display: flex; align-items: center; gap: 8px; }
+.state i { width: 8px; height: 8px; border-radius: 50%; }
+.drawer h2 { font: 400 34px/1.15 var(--serif); margin: 8px 0 4px; overflow-wrap: anywhere; }
+.drawer .where { color: var(--mist); font-size: 14px; margin: 0 0 26px; }
+.drawer h3 { font: 600 14px var(--sans); color: var(--bone); margin: 26px 0 10px; }
+.changes { list-style: none; padding: 0; margin: 0; }
+.changes li { padding: 12px 14px; border-radius: 8px; background: #ffffff08; border: 1px solid #ffffff12; margin-bottom: 8px; }
+.locs { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; color: var(--mist); }
+.locs code { justify-self: start; }
+.choice { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid #ffffff1f; border-radius: 10px; overflow: hidden; }
+.choice button { background: none; border: 0; padding: 12px; cursor: pointer; color: var(--mist); text-align: left; }
+.choice button + button { border-left: 1px solid #ffffff1f; }
+.choice button[aria-pressed="true"] { background: #ffffff10; color: var(--bone); }
+.choice small { display: block; font-size: 12px; color: var(--mist); }
+.diff { margin: 12px 0 0; border-radius: 8px; background: #0c0f1ccc; border: 1px solid #ffffff12; overflow-x: auto; font: 12.5px/1.6 var(--mono); padding: 10px 0; }
+.diff div { padding: 0 14px; white-space: pre; }
+.diff .add { background: #9db59a1f; color: #cfe3cc; }
+.diff .del { background: #c0645a24; color: #f0c2bc; }
+.diff .meta { color: var(--mist); }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.primary { background: var(--bone); color: #161b2e; border: 0; border-radius: 999px; padding: 10px 18px; font-weight: 600; cursor: pointer; }
+.primary:hover { background: #fff; }
+.ghostbtn { background: none; border: 1px solid #ffffff2a; border-radius: 999px; padding: 10px 16px; color: var(--bone); cursor: pointer; }
+.hint { padding: 14px 16px; border-radius: 8px; background: #ffffff08; border: 1px solid #ffffff12; }
+
+/* ---------- toast + footer ---------- */
+.toast {
+  position: fixed; left: 50%; bottom: 28px; z-index: 11; transform: translate(-50%, 20px); opacity: 0;
+  background: #222a46; border: 1px solid #9db59a55; color: var(--bone); padding: 12px 18px; border-radius: 999px;
+  transition: opacity .3s, transform .3s; font-size: 14px; box-shadow: 0 10px 30px #0006;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.foot { max-width: 1180px; margin: 0 auto; padding: 80px 32px 40px; color: var(--mist); font-size: 13px; }
+
+@media (max-width: 760px) {
+  .top { grid-template-columns: 1fr; padding: 28px 20px 0 !important; }
+  .epitaph { max-width: 18ch; }
+  .controls { justify-content: flex-start; }
+  .yard { grid-template-columns: 1fr; padding: 0 20px; }
+  .plots { padding-right: 0; column-gap: 28px; }
+  .outside { border-left: 0; border-top: 1px dashed #ffffff26; margin-top: 40px; padding: 24px 0 0; }
+  .fence { display: none; }
+  .moon { width: 64px; height: 64px; top: 20px; }
+  .drawer { top: auto; height: 86vh; width: 100vw; border-left: 0; border-top: 1px solid #ffffff1a; border-radius: 18px 18px 0 0; transform: translateY(102%); padding: 28px 22px; }
+  .choice { grid-template-columns: 1fr; }
+  .choice button + button { border-left: 0; border-top: 1px solid #ffffff1f; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .grave, .wisp, .moon { opacity: 1; transform: none; }
+  .grave.DEAD svg { transform: rotate(-7deg) translateY(6px); }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="stoneFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#343c5e"/>
+      <stop offset="1" stop-color="#1f2541"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<div class="moon" aria-hidden="true"></div>
+<header class="top">
+  <div>
+    <p class="brand"><b>Revenant</b> watching candy-ledger</p>
+    <h1 class="epitaph" id="epitaph"></h1>
+    <p class="tally" id="tally"></p>
+  </div>
+  <div class="controls">
+    <input class="search" id="search" type="search" placeholder="Search names or IDs" aria-label="Search names or requirement IDs">
+    <button class="toggle" id="t-alive" aria-pressed="true">Show alive</button>
+  </div>
+</header>
+
+<main class="scene">
+  <div class="sky"></div>
+  <div class="fog f1" aria-hidden="true"></div>
+  <div class="fog f2" aria-hidden="true"></div>
+  <div class="yard">
+    <section class="plots" id="plots" aria-label="Requirements"></section>
+    <aside class="outside" aria-labelledby="outside-h">
+      <div class="fence" aria-hidden="true"></div>
+      <h2 id="outside-h">Outside the fence</h2>
+      <p>Code that claims a requirement no spec defines.</p>
+      <div id="wisps"></div>
+    </aside>
+  </div>
+</main>
+
+<footer class="foot">Prototype for the Revenant graveyard. Fixes in this page are simulated; in live mode they call <code>revenant fix --apply</code> and rescan.</footer>
+
+<div class="veil" id="veil"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title" tabindex="-1"></aside>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const REPORT = {"schema_version": "1", "tool_version": "0.1.0", "summary": {"alive": 5, "haunted": 2, "dead": 1, "ghost": 1, "untraced": 0, "untraced_requirements": []}, "findings": [{"id": "candy-ledger/REQ-1.1/CandyItem", "status": "HAUNTED", "severity": "medium", "spec": "candy-ledger", "requirement_ids": ["REQ-1.1", "REQ-2.1", "REQ-2.2", "REQ-3.1"], "subject": "CandyItem", "spec_location": {"file": ".kiro/specs/candy-ledger/design.md", "line": 12}, "code_location": {"file": "candy_ledger/models.py", "line": 9}, "differences": [{"kind": "field_annotation", "message": "Field type changed: `kind` str \u2192 int", "subject": "kind", "spec_value": "str", "code_value": "int"}], "hint": null, "fixes": [{"finding_id": "candy-ledger/REQ-1.1/CandyItem", "direction": "code", "target_file": "candy_ledger/models.py", "diff": "--- a/candy_ledger/models.py\n+++ b/candy_ledger/models.py\n@@ -8,7 +8,7 @@\n @implements(\"candy-ledger/REQ-1.1\", \"candy-ledger/REQ-2.1\", \"candy-ledger/REQ-2.2\", \"candy-ledger/REQ-3.1\")\n class CandyItem(BaseModel):\n     name: str\n-    kind: int\n+    kind: str\n     count: int = 1\n \n \n", "notes": []}, {"finding_id": "candy-ledger/REQ-1.1/CandyItem", "direction": "spec", "target_file": ".kiro/specs/candy-ledger/design.md", "diff": "--- a/.kiro/specs/candy-ledger/design.md\n+++ b/.kiro/specs/candy-ledger/design.md\n@@ -11,7 +11,7 @@\n ```python\n class CandyItem(BaseModel):\n     name: str\n-    kind: str\n+    kind: int\n     count: int = 1\n ```\n \n", "notes": []}]}, {"id": "candy-ledger/REQ-1.1/add_candy", "status": "ALIVE", "severity": "none", "spec": "candy-ledger", "requirement_ids": ["REQ-1.1"], "subject": "add_candy", "spec_location": {"file": ".kiro/specs/candy-ledger/design.md", "line": 29}, "code_location": {"file": "candy_ledger/routes.py", "line": 21}, "differences": [], "hint": null, "fixes": []}, {"id": "candy-ledger/REQ-2.1/list_candies", "status": "ALIVE", "severity": "none", "spec": "candy-ledger", "requirement_ids": ["REQ-2.1"], "subject": "list_candies", "spec_location": {"file": ".kiro/specs/candy-ledger/design.md", "line": 35}, "code_location": {"file": "candy_ledger/routes.py", "line": 28}, "differences": [], "hint": null, "fixes": []}, {"id": "candy-ledger/REQ-2.2/get_candy", "status": "ALIVE", "severity": "none", "spec": "candy-ledger", "requirement_ids": ["REQ-2.2"], "subject": "get_candy", "spec_location": {"file": ".kiro/specs/candy-ledger/design.md", "line": 41}, "code_location": {"file": "candy_ledger/routes.py", "line": 34}, "differences": [], "hint": null, "fixes": []}, {"id": "candy-ledger/REQ-3.1/eat_candy", "status": "HAUNTED", "severity": "low", "spec": "candy-ledger", "requirement_ids": ["REQ-3.1"], "subject": "eat_candy", "spec_location": {"file": ".kiro/specs/candy-ledger/design.md", "line": 47}, "code_location": {"file": "candy_ledger/routes.py", "line": 41}, "differences": [{"kind": "parameter_default", "message": "Default changed: `amount` 1 \u2192 2", "subject": "amount", "spec_value": "1", "code_value": "2"}], "hint": null, "fixes": [{"finding_id": "candy-ledger/REQ-3.1/eat_candy", "direction": "code", "target_file": "candy_ledger/routes.py", "diff": "--- a/candy_ledger/routes.py\n+++ b/candy_ledger/routes.py\n@@ -38,7 +38,7 @@\n # spec: candy-ledger/REQ-5\n @app.post(\"/candies/{name}/eat\")\n @implements(\"candy-ledger/REQ-3.1\")\n-def eat_candy(name: str, amount: int = 2) -> CandyItem:\n+def eat_candy(name: str, amount: int = 1) -> CandyItem:\n     if amount < 1:\n         raise HTTPException(status_code=422, detail=\"amount must be at least 1.\")\n     item = _require(name)\n", "notes": []}, {"finding_id": "candy-ledger/REQ-3.1/eat_candy", "direction": "spec", "target_file": ".kiro/specs/candy-ledger/design.md", "diff": "--- a/.kiro/specs/candy-ledger/design.md\n+++ b/.kiro/specs/candy-ledger/design.md\n@@ -44,7 +44,7 @@\n Implements: REQ-3.1\n \n ```python\n-def eat_candy(name: str, amount: int = 1) -> CandyItem: ...\n+def eat_candy(name: str, amount: int = 2) -> CandyItem: ...\n ```\n \n Implements: REQ-4.1\n", "notes": []}]}, {"id": "candy-ledger/REQ-4.1/StockSummary", "status": "ALIVE", "severity": "none", "spec": "candy-ledger", "requirement_ids": ["REQ-4.1"], "subject": "StockSummary", "spec_location": {"file": ".kiro/specs/candy-ledger/design.md", "line": 21}, "code_location": {"file": "candy_ledger/models.py", "line": 16}, "differences": [], "hint": null, "fixes": []}, {"id": "candy-ledger/REQ-4.1/stock_summary", "status": "DEAD", "severity": "high", "spec": "candy-ledger", "requirement_ids": ["REQ-4.1"], "subject": "stock_summary", "spec_location": {"file": ".kiro/specs/candy-ledger/design.md", "line": 53}, "code_location": null, "differences": [], "hint": "No code is linked to `stock_summary`. Tag its implementation with `@implements(\"candy-ledger/REQ-4.1\")`, or remove the declaration from design.md.", "fixes": []}, {"id": "candy-ledger/REQ-5", "status": "ALIVE", "severity": "none", "spec": "candy-ledger", "requirement_ids": ["REQ-5"], "subject": "REQ-5", "spec_location": {"file": ".kiro/specs/candy-ledger/requirements.md", "line": 42}, "code_location": {"file": "candy_ledger/routes.py", "line": 41}, "differences": [], "hint": null, "fixes": []}, {"id": "ghost/candy_ledger/routes.py/_require/candy-ledger/REQ-9", "status": "GHOST", "severity": "medium", "spec": "candy-ledger", "requirement_ids": ["REQ-9"], "subject": "_require", "spec_location": null, "code_location": {"file": "candy_ledger/routes.py", "line": 12}, "differences": [], "hint": "The spec `candy-ledger` does not define `REQ-9`. Correct the tag, or add the requirement to requirements.md.", "fixes": []}], "errors": [], "warnings": []};
+const TITLES = { "REQ-1": "Add candy", "REQ-2": "Read candy", "REQ-3": "Eat candy", "REQ-4": "Count stock", "REQ-5": "Reject small amounts" };
+const COLORS = { ALIVE: "var(--lichen)", HAUNTED: "var(--ecto)", DEAD: "var(--oxblood)", GHOST: "var(--wisp)" };
+const WORDS = { ALIVE: "Alive", HAUNTED: "Haunted", DEAD: "Dead", GHOST: "Ghost" };
+const RANK = { DEAD: 0, HAUNTED: 1, ALIVE: 2 };
+const SEV = { high: 0, medium: 1, low: 2, none: 3 };
+const state = { showAlive: true, query: "", open: null, dir: "code" };
+const findings = REPORT.findings.map(f => ({ ...f }));
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ticks = s => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
+const parentReq = id => id.split(".")[0];
+const kindOf = f => f.subject.startsWith("REQ-") ? "marker" : /^[A-Z]/.test(f.subject) ? "model" : "function";
+const breakable = s => esc(s).replace(/_/g, "_<wbr>");
+
+function stoneSVG(f) {
+  const k = kindOf(f);
+  let shape, glyph;
+  if (k === "function") { shape = '<path class="slab" d="M6 92 V30 A28 28 0 0 1 62 30 V92 Z"/>'; glyph = "ƒ"; }
+  else if (k === "model") { shape = '<path class="slab" d="M4 92 V18 L10 10 H58 L64 18 V92 Z"/>'; glyph = "{ }"; }
+  else { shape = '<path class="slab" d="M14 92 V58 Q14 50 22 50 H46 Q54 50 54 58 V92 Z"/>'; glyph = "§"; }
+  const gy = k === "marker" ? 76 : 52;
+  const moss = f.status === "ALIVE" ? '<ellipse class="moss" cx="18" cy="91" rx="10" ry="2.5"/><ellipse class="moss" cx="50" cy="91.5" rx="7" ry="2"/>' : "";
+  const crack = f.status === "DEAD" ? '<path class="crack" d="M36 14 L30 34 L39 48 L31 66 L37 84"/>' : "";
+  return `<svg width="68" height="94" viewBox="0 0 68 94" aria-hidden="true">${shape}<text class="glyph" x="34" y="${gy}">${glyph}</text>${moss}${crack}</svg>`;
+}
+
+function render() {
+  const plots = document.getElementById("plots");
+  const groups = new Map();
+  findings.filter(f => f.status !== "GHOST").forEach(f => {
+    const key = parentReq(f.requirement_ids[0]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(f);
+  });
+  const worst = list => Math.min(...list.map(f => RANK[f.status] * 10 + SEV[f.severity]));
+  const keys = [...groups.keys()].sort((a, b) => worst(groups.get(a)) - worst(groups.get(b)) || (+a.slice(4)) - (+b.slice(4)));
+  let i = 0;
+  plots.innerHTML = keys.map(key => {
+    const list = groups.get(key).sort((a, b) => RANK[a.status] - RANK[b.status] || SEV[a.severity] - SEV[b.severity]);
+    return `<div class="plot" data-req="${key}">
+      <div class="plot-stones">${list.map(f => graveHTML(f, i++)).join("")}</div>
+      <div class="ground"></div>
+      <div class="sign"><b>${key}</b><span>${esc(TITLES[key] || "")}</span></div>
+    </div>`;
+  }).join("");
+  document.getElementById("wisps").innerHTML = findings.filter(f => f.status === "GHOST").map(f =>
+    `<button class="grave wisp GHOST" data-id="${esc(f.id)}" aria-label="${esc(f.subject)}: ghost, claims ${esc(f.requirement_ids.join(", "))}">
+      <span class="orb"></span><span class="name">${breakable(f.subject)}<small>claims ${esc(f.requirement_ids.join(", "))}</small></span></button>`).join("");
+  document.querySelectorAll(".grave").forEach(b => b.addEventListener("click", () => openDrawer(b.dataset.id)));
+  applyFilters();
+  updateHeader();
+}
+
+function graveHTML(f, i) {
+  const sev = f.status === "HAUNTED" ? ` sev-${f.severity}` : "";
+  const label = `${f.subject}: ${WORDS[f.status].toLowerCase()}${f.status === "HAUNTED" ? ", " + f.severity + " severity" : ""}`;
+  return `<button class="grave ${f.status}${sev}" style="--i:${i}" data-id="${esc(f.id)}" aria-label="${esc(label)}">
+    ${f.status === "HAUNTED" ? '<span class="ecto"></span>' : ""}
+    ${stoneSVG(f)}
+    ${f.status === "DEAD" ? '<span class="pit"></span>' : ""}
+    <span class="name">${breakable(f.subject)}</span></button>`;
+}
+
+const NUM = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+const n = (k, cap) => { const w = k <= 10 ? NUM[k] : String(k); return cap ? w : w.toLowerCase(); };
+function updateHeader() {
+  const c = { ALIVE: 0, HAUNTED: 0, DEAD: 0, GHOST: 0 };
+  findings.forEach(f => c[f.status]++);
+  const parts = [];
+  if (c.HAUNTED) parts.push(`${n(c.HAUNTED)} ${c.HAUNTED === 1 ? "spec is" : "specs are"} haunted`);
+  if (c.DEAD) parts.push(`${n(c.DEAD)} ${c.DEAD === 1 ? "is" : "are"} dead`);
+  if (c.GHOST) parts.push(`${n(c.GHOST)} ${c.GHOST === 1 ? "ghost wanders" : "ghosts wander"} outside the fence`);
+  let line = parts.length ? parts.join(", ").replace(/, ([^,]*)$/, parts.length > 2 ? ", and $1" : " and $1") + "." : "Every spec is alive. Rest easy.";
+  line = line.charAt(0).toUpperCase() + line.slice(1);
+  document.getElementById("epitaph").textContent = line;
+  document.getElementById("tally").innerHTML = ["ALIVE", "HAUNTED", "DEAD", "GHOST"].map(s =>
+    `<span><i style="background:${COLORS[s]}"></i>${c[s]} ${WORDS[s].toLowerCase()}</span>`).join("") +
+    `<span>${REPORT.summary.untraced} untraced</span>`;
+}
+
+function applyFilters() {
+  const q = state.query.trim().toLowerCase();
+  document.querySelectorAll(".grave").forEach(b => {
+    const f = findings.find(x => x.id === b.dataset.id);
+    const hay = (f.subject + " " + f.requirement_ids.join(" ") + " " + f.id).toLowerCase();
+    const hide = (!state.showAlive && f.status === "ALIVE") || (q && !hay.includes(q));
+    b.classList.toggle("filtered", hide);
+  });
+  document.querySelectorAll(".plot").forEach(p => p.classList.toggle("filtered", !p.querySelector(".grave:not(.filtered)")));
+}
+
+function diffHTML(text) {
+  return text.split("\n").filter((l, i, a) => !(i === a.length - 1 && l === "")).map(l => {
+    const cls = l.startsWith("+++") || l.startsWith("---") || l.startsWith("@@") ? "meta" : l.startsWith("+") ? "add" : l.startsWith("-") ? "del" : "";
+    return `<div class="${cls}">${esc(l) || " "}</div>`;
+  }).join("");
+}
+
+let lastFocus = null;
+function openDrawer(id) {
+  const f = findings.find(x => x.id === id);
+  if (!f) return;
+  state.open = id; lastFocus = document.activeElement;
+  const d = document.getElementById("drawer");
+  const reqs = f.requirement_ids.join(", ");
+  let body = `<button class="close" aria-label="Close">✕</button>
+    <div class="state"><i style="background:${COLORS[f.status]}"></i>${WORDS[f.status]}${f.status === "HAUNTED" || f.status === "DEAD" ? `, ${f.severity} severity` : ""}</div>
+    <h2 id="d-title">${breakable(f.subject)}</h2>
+    <p class="where">${f.status === "GHOST" ? "Claims" : "Implements"} ${esc(reqs)} in ${esc(f.spec || "")}</p>`;
+  if (f.differences.length) body += `<h3>What drifted</h3><ul class="changes">${f.differences.map(x => `<li>${ticks(x.message)}</li>`).join("")}</ul>`;
+  if (f.hint) body += `<h3>What to do</h3><p class="hint">${ticks(f.hint)}</p>`;
+  body += `<h3>Where</h3><div class="locs">
+    ${f.spec_location ? `<span>Spec</span><code>${esc(f.spec_location.file)}:${f.spec_location.line}</code>` : ""}
+    ${f.code_location ? `<span>Code</span><code>${esc(f.code_location.file)}:${f.code_location.line}</code>` : ""}</div>`;
+  if (f.status === "HAUNTED" && f.fixes && f.fixes.length) {
+    body += `<h3>Bring it back</h3>
+      <div class="choice" role="group" aria-label="Which side is right?">
+        <button data-dir="code" aria-pressed="${state.dir === "code"}">Update code<small>The spec is right</small></button>
+        <button data-dir="spec" aria-pressed="${state.dir === "spec"}">Update spec<small>The code is right</small></button>
+      </div>
+      <div class="diff" id="d-diff"></div>
+      <div class="actions">
+        <button class="primary" id="d-apply">Resurrect</button>
+        <button class="ghostbtn" id="d-copy">Copy command</button>
+      </div>`;
+  }
+  d.innerHTML = body;
+  const showDiff = () => {
+    const fx = f.fixes.find(x => x.direction === state.dir);
+    document.getElementById("d-diff").innerHTML = diffHTML(fx.diff);
+    d.querySelectorAll(".choice button").forEach(b => b.setAttribute("aria-pressed", b.dataset.dir === state.dir));
+  };
+  if (document.getElementById("d-diff")) {
+    showDiff();
+    d.querySelectorAll(".choice button").forEach(b => b.addEventListener("click", () => { state.dir = b.dataset.dir; showDiff(); }));
+    document.getElementById("d-apply").addEventListener("click", () => resurrect(f));
+    document.getElementById("d-copy").addEventListener("click", () => {
+      const cmd = `revenant fix ${f.id} --direction ${state.dir} --apply`;
+      navigator.clipboard && navigator.clipboard.writeText(cmd).catch(() => {});
+      toast(`Copied: ${cmd}`);
+    });
+  }
+  d.querySelector(".close").addEventListener("click", closeDrawer);
+  d.classList.add("open"); document.getElementById("veil").classList.add("open");
+  d.focus();
+}
+function closeDrawer() {
+  document.getElementById("drawer").classList.remove("open");
+  document.getElementById("veil").classList.remove("open");
+  state.open = null;
+  if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
+}
+document.getElementById("veil").addEventListener("click", closeDrawer);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && state.open) closeDrawer(); });
+
+function resurrect(f) {
+  closeDrawer();
+  const btn = document.querySelector(`.grave[data-id="${CSS.escape(f.id)}"]`);
+  const fx = f.fixes.find(x => x.direction === state.dir);
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  btn.classList.add("rising");
+  setTimeout(() => {
+    f.status = "ALIVE"; f.severity = "none"; f.differences = []; f.fixes = [];
+    btn.className = "grave ALIVE";
+    btn.style.animation = "none"; btn.style.opacity = 1; btn.style.transform = "none";
+    btn.querySelector(".ecto")?.remove();
+    btn.querySelector("svg").outerHTML = stoneSVG(f);
+    btn.setAttribute("aria-label", `${f.subject}: alive`);
+    updateHeader();
+    toast(`${f.subject} is alive again. ${state.dir === "code" ? "Code" : "Spec"} updated in ${fx.target_file}.`);
+  }, reduce ? 0 : 800);
+}
+
+let tt;
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 3200);
+}
+
+document.getElementById("search").addEventListener("input", e => { state.query = e.target.value; applyFilters(); });
+document.getElementById("t-alive").addEventListener("click", e => {
+  state.showAlive = !state.showAlive; e.currentTarget.setAttribute("aria-pressed", state.showAlive); applyFilters();
+});
+render();
+</script>
+</body>
+</html>

@@ -1,14 +1,14 @@
 # Requirements Document: spec-graveyard
 
-**Status: final.** The open questions were answered on the date recorded in the Decisions section. The requirements below include those answers.
+**Status: final, revised for the redesign.** The redesign follows the visual reference `reference/graveyard-prototype.html`. Requirements 1 to 8 and 12 were revised, Requirements 17 to 19 are new, and the rest are unchanged. Where the reference and this document differ, this document governs. The differences are listed in the Decisions section.
 
 ## Introduction
 
-spec-graveyard is the visual front end of Revenant. It turns the findings of `drift-detector-core` into a graveyard. An ALIVE interface stands as an upright headstone. A HAUNTED interface flickers with its ghost. A DEAD interface is a cracked headstone above an open grave. A GHOST is a spirit that wanders at the edge of the page.
+spec-graveyard is the visual front end of Revenant. It turns the findings of `drift-detector-core` into a graveyard at night. Each requirement is a plot with a stone for each interface that implements it, and a sign with its ID and title. An ALIVE interface stands as an upright stone. A HAUNTED interface has ectoplasm rising from its stone. A DEAD interface is a cracked stone above an open grave. A GHOST is a wisp outside the fence, which holds code that claims a requirement no spec defines.
 
 The graveyard has two forms. `revenant scan --format html` writes one self-contained HTML file that makes no network request. `revenant graveyard` serves a live page on 127.0.0.1. The live page re-scans when project files change, and it can apply a fix from a button.
 
-The graveyard shows findings. It never decides drift. It uses the engine, the plain-language sentences and the fix proposals of `drift-detector-core`, and it uses the status words ALIVE, HAUNTED, DEAD and GHOST and the count label UNTRACED exactly as the product vocabulary defines them.
+The graveyard shows findings. It never decides drift. It uses the engine, the plain-language sentences, the fix proposals and the requirement titles of `drift-detector-core`, and it uses the status words ALIVE, HAUNTED, DEAD and GHOST and the count label UNTRACED exactly as the product vocabulary defines them.
 
 Out of scope: accounts, multi-user editing, languages other than Python, and LLM-judged behaviour.
 
@@ -17,13 +17,19 @@ Out of scope: accounts, multi-user editing, languages other than Python, and LLM
 - **Graveyard**: the HTML page, in its static or live form.
 - **Static report**: the single HTML file that `revenant scan --format html` writes.
 - **Live server**: the local server that `revenant graveyard` starts. It binds to 127.0.0.1 only.
-- **Headstone**: the card that shows one finding. The card of an ALIVE finding is a headstone.
-- **Resurrection**: the animation played when a finding changes to ALIVE. The grave opens and the headstone rises.
+- **Plot**: the group of stones for one requirement, with its ground and its sign.
+- **Stone**: the shape that shows one finding. Its outline depends on the finding's kind (Requirement 17). An ALIVE finding's stone is upright.
+- **Sign**: the label under a plot. It shows the requirement ID and its title (Requirement 18).
+- **Ectoplasm**: the rising glow over a HAUNTED stone.
+- **Wisp**: the small amber light that shows a GHOST, in the column Outside the fence.
+- **Outside the fence**: the column for GHOST findings.
+- **Drawer**: the panel that shows the details of one finding.
+- **Resurrection**: the animation played in live mode when a finding changes to ALIVE. The grave opens and the stone rises.
 - **Reduced motion**: the reader's system setting `prefers-reduced-motion: reduce`.
 - **Token**: a random value that the live server creates at each start and embeds in the page it serves.
 - **Own origin**: the origin of the live server, `http://127.0.0.1:<port>` or `http://localhost:<port>`.
 - **Content version**: a SHA-256 hash of the contents of every project file that the scan reads.
-- **Finding, status, severity, hint, diff, fix proposal, UNTRACED**: as defined in `drift-detector-core`.
+- **Finding, status, severity, kind, hint, diff, fix proposal, UNTRACED, requirement title**: as defined in `drift-detector-core`.
 
 ## Requirements
 
@@ -34,12 +40,12 @@ Out of scope: accounts, multi-user editing, languages other than Python, and LLM
 #### Acceptance Criteria
 
 1. THE Graveyard SHALL label each finding with its status word, ALIVE, HAUNTED, DEAD or GHOST, spelled exactly as the product vocabulary spells it.
-2. THE Graveyard SHALL draw an ALIVE interface as an upright headstone.
-3. WHILE a HAUNTED finding is shown, THE Graveyard SHALL flicker its ghost at 0.5 flickers per second for low severity, 1 for medium and 2 for high, and SHALL dip the ghost's opacity by 15%, 30% and 50% for those severities.
-4. THE Graveyard SHALL draw a DEAD interface as a cracked headstone above an open grave.
-5. THE Graveyard SHALL draw each GHOST finding as a spirit wandering at the edge of the page.
-6. THE Graveyard SHALL use a night palette, with text at a contrast ratio of at least 4.5:1 against its background.
-7. THE Graveyard SHALL change brightness only by smooth eased opacity transitions, and SHALL NOT flash the page or any element more than three times per second.
+2. THE Graveyard SHALL draw an ALIVE finding as an upright stone in lichen green, with moss at its foot.
+3. WHILE a HAUNTED finding is shown, THE Graveyard SHALL move its ectoplasm up and down on a cycle of 2 s for low severity, 1 s for medium and 0.5 s for high, which is 0.5, 1 and 2 cycles per second. At the midpoint of each cycle it SHALL dip the ectoplasm's opacity to 85%, 70% and 50% for those severities.
+4. THE Graveyard SHALL draw a DEAD finding as a cracked stone in oxblood, tilted above an open grave.
+5. THE Graveyard SHALL draw each GHOST finding as a wisp in amber in the column Outside the fence. A GHOST has no stone. Its wisp bobs on a 9 s loop.
+6. THE Graveyard SHALL use the palette of the reference: night `#161b2e`, bone `#eae4d3`, mist `#9097ad`, lichen `#9db59a` for ALIVE, ectoplasm `#7fe3d4` for HAUNTED, oxblood `#c0645a` for DEAD and wisp `#e7b65c` for GHOST. Every text element SHALL have a contrast ratio of at least 4.5:1 against its background.
+7. THE Graveyard SHALL change appearance only by eased opacity and transform transitions, and no animation SHALL run faster than two cycles per second.
 
 ### Requirement 2: Resurrection
 
@@ -47,9 +53,10 @@ Out of scope: accounts, multi-user editing, languages other than Python, and LLM
 
 #### Acceptance Criteria
 
-1. WHEN a finding changes to ALIVE after a fix or an edit, THE Graveyard SHALL play the resurrection animation, which lasts 0.8 seconds.
-2. WHEN a finding changes to any status other than ALIVE, THE Graveyard SHALL play that status's animation and SHALL NOT play the resurrection animation.
+1. WHEN, in live mode, a finding changes to ALIVE after a fix or an edit, THE Graveyard SHALL play the resurrection animation, which lasts 0.8 seconds, on the stone of the new scan result.
+2. WHEN a finding changes to any status other than ALIVE, THE Graveyard SHALL play that status's motion and SHALL NOT play the resurrection animation.
 3. IF a finding is already ALIVE when the page first loads, THEN THE Graveyard SHALL show it upright and SHALL NOT play the resurrection animation.
+4. THE static form SHALL NOT play the resurrection animation, because its findings do not change.
 
 ### Requirement 3: Header counts
 
@@ -57,8 +64,8 @@ Out of scope: accounts, multi-user editing, languages other than Python, and LLM
 
 #### Acceptance Criteria
 
-1. THE Graveyard SHALL show in its header the number of ALIVE, HAUNTED, DEAD and GHOST findings.
-2. WHEN one of these numbers changes, THE Graveyard SHALL animate the change from the old number to the new one.
+1. THE Graveyard SHALL show in its tally line the number of ALIVE, HAUNTED, DEAD and GHOST findings, each with a dot in its status colour.
+2. WHEN one of these numbers changes, THE Graveyard SHALL animate the change from the old number to the new one over 0.4 seconds.
 3. THE Graveyard SHALL show the UNTRACED count in its own element, apart from the four status counts, labelled as a count of requirements and not as a status.
 4. THE Graveyard SHALL list the UNTRACED requirement IDs next to the UNTRACED count, as the Markdown summary does.
 
@@ -68,24 +75,24 @@ Out of scope: accounts, multi-user editing, languages other than Python, and LLM
 
 #### Acceptance Criteria
 
-1. THE Graveyard SHALL group findings by spec, then by requirement in numeric ID order, as the Markdown report does.
-2. WITHIN each requirement group, THE Graveyard SHALL list HAUNTED, DEAD and GHOST findings before ALIVE findings.
-3. THE Graveyard SHALL show ALIVE headstones by default, and SHALL offer a "Hide ALIVE" toggle that removes them from view.
-4. THE Graveyard SHALL let the user filter findings by status and by spec.
+1. THE Graveyard SHALL draw one plot for each requirement, ordered by spec and then by requirement number, as the Markdown report orders them.
+2. WITHIN each plot, THE Graveyard SHALL list HAUNTED and DEAD stones before ALIVE stones.
+3. THE Graveyard SHALL show ALIVE stones by default, and SHALL offer a "Hide alive" toggle with `aria-pressed` that removes them from view.
+4. THE Graveyard SHALL let the user filter findings by status and by spec, with one select for each.
 5. WHEN the user types in the search box, THE Graveyard SHALL show only the findings whose subject, requirement IDs or file path contain the typed text, ignoring letter case.
-6. THE Graveyard SHALL show how many findings match the current filters, search and toggle.
+6. THE Graveyard SHALL show in an `aria-live` paragraph how many findings match the current filters, search and toggle. Wisps take part in the filters, the search and the count.
 
-### Requirement 5: Detail panel
+### Requirement 5: Detail drawer
 
-**User Story:** As a developer, I want the details of one finding and its two fix options side by side, so that I can choose which side is right.
+**User Story:** As a developer, I want the details of one finding and its fix options together, so that I can choose which side is right.
 
 #### Acceptance Criteria
 
-1. WHEN the user selects a finding, THE Graveyard SHALL open a detail panel that shows its ID, status, severity, requirement IDs, spec location and code location.
-2. THE detail panel SHALL show one plain-language sentence for each difference of a HAUNTED finding, using the same sentences as the Markdown report.
-3. WHEN a HAUNTED finding is selected, THE detail panel SHALL show two diffs side by side: "Update spec", which changes `design.md`, and "Update code", which changes the source file.
-4. WHEN a DEAD or GHOST finding is selected, THE detail panel SHALL show its one-line hint and SHALL show no diff.
-5. WHEN a code diff renames a name or removes a parameter, THE detail panel SHALL show the note that comes with that diff.
+1. WHEN the user selects a finding, THE Graveyard SHALL open a drawer that shows its ID, status, severity, requirement IDs, spec location and code location.
+2. THE drawer SHALL show, under "What drifted", one plain-language sentence for each difference of a HAUNTED finding, using the same sentences as the Markdown report.
+3. WHEN a HAUNTED finding is selected, THE drawer SHALL show under "Bring it back" two choices, "Update code" and "Update spec". The chosen direction's diff is shown, with the notes that come with it. The choice defaults to "Update code".
+4. WHEN a DEAD or GHOST finding is selected, THE drawer SHALL show its one-line hint under "What to do" and SHALL show no diff.
+5. WHEN a code diff renames a name or removes a parameter, THE drawer SHALL show the note that comes with that diff.
 
 ### Requirement 6: Keyboard navigation
 
@@ -93,10 +100,10 @@ Out of scope: accounts, multi-user editing, languages other than Python, and LLM
 
 #### Acceptance Criteria
 
-1. THE Graveyard SHALL move the selection between findings with the up and down arrow keys, and SHALL open the detail panel of the selected finding when the user presses Enter.
-2. WHEN the detail panel is open, THE Graveyard SHALL close it when the user presses Escape, and SHALL return focus to the finding that opened it.
-3. WHEN the user presses the `/` key, THE Graveyard SHALL move focus to the search box.
-4. THE Graveyard SHALL show a visible focus indicator on every control, and SHALL give every control a text label that a screen reader can announce.
+1. THE Graveyard SHALL move the selection through the visible stones and wisps with the up and down arrow keys. Enter or Space SHALL open the drawer of the selected finding.
+2. WHEN the drawer is open, THE Graveyard SHALL close it when the user presses Escape, and SHALL return focus to the stone or wisp that opened it.
+3. WHEN the user presses the `/` key while no text field has focus, THE Graveyard SHALL move focus to the search box.
+4. THE Graveyard SHALL show a 3 px focus outline on every control with `:focus-visible`, and SHALL give every control a text label that a screen reader can announce.
 
 ### Requirement 7: Reduced motion
 
@@ -104,7 +111,7 @@ Out of scope: accounts, multi-user editing, languages other than Python, and LLM
 
 #### Acceptance Criteria
 
-1. WHILE the reader's system asks for reduced motion, THE Graveyard SHALL show every status in its still form, with no flicker, wandering or resurrection animation.
+1. WHILE the reader's system asks for reduced motion, THE Graveyard SHALL show every status in its still form, with no ectoplasm, wisp, entrance, resurrection or drawer transition.
 2. WHILE the reader's system asks for reduced motion, THE Graveyard SHALL show changes to the header counts at once, without animation.
 3. THE Graveyard SHALL show each finding's status word in both modes, so that no information depends on motion alone.
 
@@ -117,8 +124,8 @@ Out of scope: accounts, multi-user editing, languages other than Python, and LLM
 1. WHEN `revenant scan --format html` runs, THE CLI SHALL write one self-contained HTML document to standard output, with its styles, scripts and data inline.
 2. THE static report SHALL make no network request when it is opened, and SHALL NOT load any script, style, font or image from another address or from a content delivery network.
 3. THE static report SHALL show the same findings, counts and differences as the Markdown and JSON reports of the same scan.
-4. THE static report SHALL show each diff with the `revenant fix` command that applies it, as plain text, and SHALL NOT contain fix buttons.
-5. THE static report SHALL offer the interface of Requirements 1 to 7, except fixing and live updates.
+4. THE drawer of the static report SHALL show the `revenant fix <id> --direction <d> --apply` command for each diff as plain text, with a "Copy command" button and a "Copy diff" button that copy text to the clipboard. THE static report SHALL NOT contain a button that applies a fix.
+5. THE static report SHALL offer the interface of Requirements 1 to 7, except live resurrection and live updates.
 6. WHEN `revenant scan --format html` runs, THE CLI SHALL use the exit codes of Requirement 13 in `drift-detector-core`.
 7. THE repository SHALL include a CI workflow that, on each push to the `haunted` branch, regenerates `docs/index.html` from `examples/candy_ledger` with `revenant scan --format html` and publishes `docs/` through GitHub Pages.
 
@@ -141,7 +148,7 @@ Out of scope: accounts, multi-user editing, languages other than Python, and LLM
 
 #### Acceptance Criteria
 
-1. WHEN the user presses "Update spec" or "Update code" on a HAUNTED finding, THE live server SHALL apply that fix in the same way as `revenant fix <finding-id> --direction spec|code --apply`.
+1. WHEN the user presses "Resurrect" in the drawer of a HAUNTED finding, THE live server SHALL apply the fix for the chosen direction in the same way as `revenant fix <finding-id> --direction spec|code --apply`.
 2. IF a fix request does not carry the token that the live server embedded in its page, THEN THE live server SHALL refuse the request, SHALL change no file, and SHALL return an error status.
 3. IF a fix request has an Origin header that is not the server's own origin, THEN THE live server SHALL refuse the request, SHALL change no file, and SHALL return an error status.
 4. IF the project's content version differs from the content version of the scan that the page shows, THEN THE live server SHALL refuse the fix, SHALL change no file, and SHALL tell the page that the files changed since its last scan.
@@ -169,7 +176,7 @@ Out of scope: accounts, multi-user editing, languages other than Python, and LLM
 #### Acceptance Criteria
 
 1. WHEN the same project content is scanned twice, THE static report SHALL be byte-identical both times.
-2. THE Graveyard SHALL derive the starting position and timing of each animation from the finding ID, and not from random numbers or the clock, so that the same findings look the same each time they render.
+2. THE Graveyard SHALL derive the starting phase of each ectoplasm cycle and each wisp's loop from the finding ID, as the FNV-1a hash of the ID modulo 1000 divided by 1000, and not from random numbers or the clock. The same findings look the same each time they render.
 3. THE static report SHALL NOT contain the live server's token, a timestamp, an absolute path, a user name or a host name.
 
 ### Requirement 13: Size of the static report
@@ -199,7 +206,7 @@ Out of scope: accounts, multi-user editing, languages other than Python, and LLM
 #### Acceptance Criteria
 
 1. THE demo SHALL run on the `haunted` branch of `examples/candy_ledger`, which shows ALIVE, HAUNTED, DEAD and GHOST findings.
-2. WHEN the presenter clicks "Update spec" on a HAUNTED finding, THE finding SHALL show ALIVE in under 3 seconds from the click to the end of the 0.8-second resurrection animation.
+2. WHEN the presenter presses "Resurrect" on a HAUNTED finding in live mode, THE finding SHALL show ALIVE in under 3 seconds from the click to the end of the 0.8-second resurrection animation.
 
 ### Requirement 16: Browser support
 
@@ -210,23 +217,69 @@ Out of scope: accounts, multi-user editing, languages other than Python, and LLM
 1. THE Graveyard SHALL work in the latest stable versions of Google Chrome, Microsoft Edge and Mozilla Firefox.
 2. THE README SHALL state that Safari is supported on a best-effort basis.
 
+### Requirement 17: Stone shape by kind
+
+**User Story:** As a developer, I want the shape of a stone to tell me what kind of thing it is, so that I can read functions, classes and requirements apart without reading names.
+
+#### Acceptance Criteria
+
+1. THE Graveyard SHALL draw a finding of kind `function` or `method` as an arched stone.
+2. THE Graveyard SHALL draw a finding of kind `class` or `model` as a tablet stone.
+3. THE Graveyard SHALL draw a finding of kind `requirement` as a small marker stone.
+4. THE Graveyard SHALL take the shape from the `kind` field of the finding in the report, and SHALL NOT infer it from the letter case of a name.
+5. EACH stone SHALL carry a glyph for its kind (`ƒ` for function and method, `C` for class, `{ }` for model and `§` for requirement), and its label SHALL name the kind in words.
+
+### Requirement 18: Plots, signs and names
+
+**User Story:** As a reader, I want each plot labelled with its requirement and its title, and names that break cleanly, so that the page is easy to scan.
+
+#### Acceptance Criteria
+
+1. THE Graveyard SHALL show on each plot's sign the requirement ID and, when the report gives one, the title from `requirement_titles` for that requirement.
+2. THE Graveyard SHALL break a name across lines only after an underscore, and SHALL NOT break a name inside a word.
+3. THE Graveyard SHALL draw signs and names as text, so that they can be selected and read by a screen reader.
+
+### Requirement 19: Headline and tally
+
+**User Story:** As a developer, I want a plain sentence that states the state of the graveyard, so that I know the state before I read the stones.
+
+#### Acceptance Criteria
+
+1. THE Graveyard SHALL show a headline sentence in the header, built from the counts of HAUNTED, DEAD and GHOST findings. For example: "Two findings are haunted, one is dead, and one ghost wanders outside the fence."
+2. WHEN there are no HAUNTED, DEAD or GHOST findings, THE headline SHALL read "Everything is alive. Rest easy."
+3. THE headline SHALL be a pure function of the counts, so that the same counts always give the same sentence.
+4. THE headline and the tally SHALL NOT state a status count that differs from the report's summary.
+
 ## Decisions
 
-These answers to the eight open questions of the draft are final.
+The eight answers to the questions of the first draft still stand, except where the redesign decisions below change them.
 
 1. Token: yes. Fix requests are also refused when their Origin header is not the server's own origin (Requirements 10.2 and 10.3).
-2. ALIVE headstones are shown by default, sorted after the problems, with a "Hide ALIVE" toggle (Requirements 4.2 and 4.3).
-3. Flicker: 0.5, 1 and 2 flickers per second for low, medium and high severity, with the ghost's opacity dipping by 15%, 30% and 50%, eased (Requirements 1.3 and 1.7).
+2. ALIVE stones are shown by default, after the problems in their plot, with a "Hide alive" toggle (Requirements 4.2 and 4.3).
+3. HAUNTED motion: ectoplasm cycles at 0.5, 1 and 2 cycles per second for low, medium and high severity, with its opacity dipping by 15%, 30% and 50% (Requirements 1.3 and 1.7). The redesign kept these periods and dips.
 4. Timing: 3 seconds from the click to the end of the 0.8-second animation (Requirement 15.2). The design budgets about 2.2 seconds for the server's fix and re-scan.
 5. Keeping current: the page polls every 2 seconds, pauses while the tab is hidden, and the server re-scans only on a change (Requirements 11.1 to 11.4).
 6. Playwright uses the installed Edge locally, and downloads Chromium only in CI (Requirement 14.5).
 7. Static file for GitHub Pages: a CI job regenerates `docs/` from the `haunted` branch on each push (Requirement 8.7).
 8. Browsers: latest Chrome, Edge and Firefox are required; Safari is best-effort and stated in the README (Requirement 16).
 
-Requirement 9.6 (Host header check) and Requirement 10.3 (Origin check) were added with the answers as protection against DNS rebinding and cross-site requests.
+Requirement 9.6 (Host header check) and Requirement 10.3 (Origin check) protect against DNS rebinding and cross-site requests.
+
+### Redesign decisions (reference prototype)
+
+- **Kind on findings.** The shape of a stone comes from a `kind` field that `drift-detector-core` adds to each finding (its Requirement 20). Capitalisation is not used. Reason: a name's case does not say whether it is a function, a class or a model.
+- **Requirement titles.** The report carries `requirement_titles`, keyed by `spec/REQ-N` (drift-detector-core Requirement 21). Signs show these titles. Reason: the page must not read requirements.md itself.
+- **Outside the fence replaces edge wandering.** GHOST wisps sit in their own column, as the reference does. This closes the earlier limit that a ghost moved along one edge only.
+- **Choice instead of side by side.** Requirement 5.3 now shows one diff at a time, chosen by "Update code" or "Update spec", as the reference does. Reason: two diffs side by side do not fit a drawer on a narrow screen.
+- **Status and spec selects kept.** The reference has no selects. Requirement 4.4 still applies, so the port adds them.
+- **"Hide alive" label.** The reference labels the toggle "Show alive". This document keeps the label of Requirement 4.3, "Hide alive", with `aria-pressed` set while ALIVE stones are hidden.
+- **No `url(` in the page.** The reference fills DEAD slabs with `url(#stoneFill)`. The page must not contain `url(` (Requirement 8.2 check), so the port uses a plain fill colour.
+- **Copy buttons in static form.** The static drawer offers "Copy command" and "Copy diff" instead of "Resurrect" (Requirement 8.4). Copy buttons copy text only and apply nothing.
+- **Live Resurrect.** In live mode the drawer shows "Resurrect", which calls the fix endpoint, and plays the resurrection on the rescanned result (Requirements 2.1 and 10.1).
+- **Headline wording.** The headline counts findings, not specs, so that it matches the tally.
 
 ## Notes
 
-- FastAPI and uvicorn (the `graveyard` extra) and Playwright (the `dev` extra) need a one-line justification in `tech.md` in the same change that adds them. None is added yet.
-- Once the code exists, the Python parts of this feature carry `@implements("spec-graveyard/REQ-x")` tags, as `tech.md` requires.
+- FastAPI and uvicorn (the `graveyard` extra) need a one-line justification in `tech.md` in the same change that adds them. Playwright (the `dev` extra) is already justified there.
+- Once the code exists, the Python parts of this feature carry `@implements("spec-graveyard/REQ-x")` tags, as `tech.md` requires. The redesign adds no Python declarations, because the page reads `kind` and `requirement_titles` from the report that `drift-detector-core` provides.
 - GitHub Pages must be enabled in the repository settings when the repository goes public (Requirement 8.7). This is a repository setting, not code.
