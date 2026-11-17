@@ -12,10 +12,10 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Slice 3 is done (tasks 4.1 to 4.7). Its demo ran on a temporary copy of candy_ledger, and its mutation run over `code_scanner/` and `fixes/` caught all 12 faults.
 - Slice 4 is done (tasks 5.1 to 5.4). `revenant fix` offers both directions and writes them with `--apply`. Its demo fixed one signature drift from the spec side and one schema drift from the code side, and the rescan was ALIVE only with exit 0. Its mutation run over `fixes/` caught all 12 faults.
 - Slice 5 is done (tasks 6.1 to 6.5). The `haunted` branch (rebased onto main, so its commit hash changes with each rebase) seeds the four drifts of SEEDED_DRIFT.md, and the final demo gives 2 HAUNTED, 1 DEAD and 1 GHOST with exit 1. The repository scan has no HAUNTED findings, and its DEAD findings are only the eight spec-graveyard declarations.
-- Tests: 1,383 pass with warnings as errors (last full run, after the requirement 5 example change; the licence change touched no code).
+- Tests: 1,391 pass with warnings as errors (last full run, for spec-graveyard task 1.1).
 - The root scan reports DEAD only for the eight spec-graveyard declarations, which have no code yet. Every drift-detector-core declaration is ALIVE. After task 6.5 the root scan reports ALIVE 80, HAUNTED 0, DEAD 8, GHOST 0 and no warnings.
 - Slice 2 numbering: 3.6 wording, 3.7 `--show-alive`, 3.8 warnings, 3.9 JSON, 3.10 trailing comment tags (new), 3.11 candy comment tags, 3.12 demo.
-- spec-graveyard: requirements final (16 requirements), with design.md and tasks.md written in f3685a2. Implementation starts at its task 1.1. Its task 3.3 needs drift-detector-core task 5.2 (`apply_fix_plan`), and its task 1.2 needs task 3.6 (wording).
+- spec-graveyard: requirements final (16 requirements), with design.md and tasks.md written in f3685a2. Task 1.1 (page template and data) is done. Next is task 1.2. Its task 3.3 needs drift-detector-core task 5.2 (`apply_fix_plan`), and its task 1.2 needs task 3.6 (wording).
 - Slices 4 and 5 (tasks 5.1 to 6.5) are not started. The user asked on Nov 15 to finish Slices 3 to 5 that day, instead of the Nov 18 to 20 targets. spec-graveyard runs Nov 20 to 22, static mode first. A minimal "contracts" spec runs Nov 23 to 24. The Kiro Crew App is deferred unless time remains.
 
 ## Task log
@@ -69,6 +69,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 | 3cd73e4 | 6.3 | End-to-end example tests in `tests/examples/test_candy_ledger.py`: main has only ALIVE findings and exits 0; the haunted branch, extracted with `git archive` into a temporary folder, gives the seeded findings and exits 1; SEEDED_DRIFT.md names every seeded ID (Requirements 17.3, 17.5, 17.7) |
 | 16f170a | 6.4 | Property tests in `tests/test_engine.py` (Requirements 5.5, 10.3, 15.1, 15.3): shuffling the file discovery order gives byte-identical JSON; blank lines and unrelated functions keep every finding ID. Both also pass under the thorough profile |
 | df57e69 | Housekeeping | Markdown report: each non-ALIVE finding shows its ID; HAUNTED findings with proposals show the code and spec `--apply` commands, with `--path` when the scan folder is not `.` |
+| pending | spec-graveyard 1.1 | Page template and data: `render_static_page` embeds the report as escaped compact JSON in a template with one CSS and one JS placeholder each (Requirements 8.2, 8.3, 12.1, 12.3); tests for determinism, escaping, outside references, tokens and paths |
 | pending | Housekeeping | MIT licence: a LICENSE file (Copyright 2026 Vishwa), and `license = "MIT"` with `license-files` in pyproject.toml. A wheel build records `License-Expression: MIT` and ships the file |
 | 189d596 | Housekeeping | candy_ledger requirement 5 (no interface), traced by a `# spec:` comment above `eat_candy`. It is not drift: main and haunted each give one ALIVE finding for it. Haunted was rebased onto main and still has exactly the four seeded drifts |
 | ba11854 | 6.5 | Final demo: on `haunted`, the scan gives 2 HAUNTED, 1 DEAD and 1 GHOST with severities and hints, exit 1; both fix proposals for eat_candy print without `--apply`, and nothing changes. On main, the repository scan has ALIVE 80, HAUNTED 0, DEAD 8 (spec-graveyard only), GHOST 0, and every drift-detector-core declaration is ALIVE (Requirements 17.5, 11.1) |
@@ -203,6 +204,10 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Recursive Hypothesis strategies go straight into `@given`. Drawing them through `st.data()` or `@st.composite` makes pytest hang after the tests finish on this machine (Hypothesis 6.170).
 
 ## spec-graveyard decisions (answers recorded in its requirements.md)
+
+- Task 1.1: `render_static_page`'s design block now cites only the IDs that task 1.1 implements (8.2, 8.3, 12.1, 12.3). The design put 8.1, 8.4 and 13.1 on the same block, but the CLI command (task 1.3) and the detail panel (task 2.4) carry them, so their declarations are added with those tasks. Reason: a tag must match its design block, and tagging the page with IDs it does not implement would claim work that is not done.
+- Task 1.1: the page embeds the report with `<`, `>`, `&`, U+2028 and U+2029 escaped. The assets are read with `importlib.resources`, and the template replaces each of its three placeholders exactly once, in one pass, so inserted text is never scanned again.
+- Task 1.1: the JavaScript and CSS are skeletons. They carry their requirements in comments at the top, and they avoid `//` and any outside reference, which the static-page test checks.
 
 - Fix requests need the token, an Own-origin Origin header (when present) and a Host header of 127.0.0.1 or localhost with the server's port. The Host check was added by us against DNS rebinding. Reason: a page in another tab can send cross-origin POSTs without reading the token.
 - A fix is refused (409) when the content version differs from the version the page shows. The version is a SHA-256 of file contents, so the check does not depend on modification times.

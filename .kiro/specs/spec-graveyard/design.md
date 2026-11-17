@@ -105,13 +105,17 @@ A fix request does one content hash, one scan, one `apply_fix_plan` and one more
 
 These blocks follow the format Revenant parses, so `revenant scan` at the repository root can check them. Until each piece is implemented and tagged, its declarations are expected to be DEAD.
 
-Static and live pages.
+Static page.
 
-Implements: REQ-8.1, REQ-8.2, REQ-8.3, REQ-8.4, REQ-12.1, REQ-12.3, REQ-13.1
+Implements: REQ-8.2, REQ-8.3, REQ-12.1, REQ-12.3
 
 ```python
 def render_static_page(report: Report) -> str: ...
 ```
+
+The other requirements of the static form are carried by the code that implements them: REQ-8.1 and REQ-13.1 by the `scan --format html` command (task 1.3), and REQ-8.4 by the detail panel (task 2.4). Their declarations are added when those tasks land.
+
+Static and live pages.
 
 Implements: REQ-9.2, REQ-10.2, REQ-11.1
 

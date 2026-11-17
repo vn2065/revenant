@@ -1,0 +1,15 @@
+/*
+ * spec-graveyard Requirements 1, 2 and 7: the night palette, the status animations and the
+ * reduced-motion rules. Task 1.1 sets only the base page. The statuses and animations follow in
+ * tasks 2.1 and 2.6.
+ */
+:root {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  background: #14161c;
+  color: #e7e3d6;
+  font-family: system-ui, sans-serif;
+}

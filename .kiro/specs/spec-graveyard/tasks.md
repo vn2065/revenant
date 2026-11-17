@@ -13,7 +13,7 @@ Working rules for every task:
 
 - [ ] 1. Static report
 
-- [ ] 1.1 Page template and data
+- [x] 1.1 Page template and data
   - `graveyard/page.py`: `render_static_page` fills the template with one compact JSON object, escaped for use inside a script element (`<`, `>`, `&`, U+2028 and U+2029 become `\uXXXX`). `graveyard/assets/graveyard.html`, `graveyard.css` and `graveyard.js` hold the skeleton, the styles and the script, each with its requirements in a comment at the top.
   - Tests in `tests/graveyard/test_page.py`: two calls with the same report give identical bytes; a subject that contains `</script>` and a U+2028 stays inside the data element; the output holds no token, no absolute path and no time; no `http`, `https`, `//`, `src=`, `href=`, `url(` or `@import` refers outside the file, except the SVG namespace.
   - _Requirements: 8.2, 8.3, 12.1, 12.3_
