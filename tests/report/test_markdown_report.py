@@ -9,6 +9,7 @@ from revenant.engine import scan_project
 from revenant.models import (
     Difference,
     DifferenceKind,
+    FindingKind,
     Direction,
     ErrorKind,
     Finding,
@@ -39,6 +40,7 @@ def finding(
 ) -> Finding:
     severity = Severity.LOW if status is Status.HAUNTED else Severity.NONE
     return Finding(
+        kind=FindingKind.FUNCTION,
         id=f"{spec}/{ids[0]}/{name}" if spec else f"ghost/{name}",
         status=status,
         severity=severity,
@@ -177,6 +179,7 @@ def test_a_haunted_finding_shows_its_differences_and_both_proposals_with_notes()
 
 def test_dead_and_ghost_findings_show_hints_and_never_diffs() -> None:
     dead = Finding(
+        kind=FindingKind.FUNCTION,
         id="candy-ledger/REQ-2.1/add_candy",
         status=Status.DEAD,
         severity=Severity.HIGH,
@@ -187,6 +190,7 @@ def test_dead_and_ghost_findings_show_hints_and_never_diffs() -> None:
         hint='No code is linked to `add_candy`. Tag its implementation with `@implements("candy-ledger/REQ-2.1")`.',
     )
     ghost = Finding(
+        kind=FindingKind.FUNCTION,
         id="ghost/candy_ledger/routes.py/add_candy/REQ-9",
         status=Status.GHOST,
         severity=Severity.MEDIUM,
@@ -205,7 +209,7 @@ def test_dead_and_ghost_findings_show_hints_and_never_diffs() -> None:
 
 
 def test_ghosts_are_listed_in_their_own_section_after_the_specs() -> None:
-    ghost = Finding(id="ghost/x", status=Status.GHOST, severity=Severity.MEDIUM, subject="x", code_location=CODE_LOCATION, hint="hint")
+    ghost = Finding(id="ghost/x", status=Status.GHOST, severity=Severity.MEDIUM, subject="x", kind=FindingKind.FUNCTION, code_location=CODE_LOCATION, hint="hint")
 
     text = render_markdown(report_with(finding("add_candy"), ghost), show_alive=True)
 

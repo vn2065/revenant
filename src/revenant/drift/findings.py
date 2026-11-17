@@ -7,11 +7,13 @@ Untraced requirements are only counted, never reported. GHOST findings come in t
 
 from revenant.drift.comparison import compare_shapes
 from revenant.drift.linking import candidate_specs, covers, requirement_sort_key, traced_requirement_numbers
+from revenant.drift.kinds import shape_kind
 from revenant.models import (
     CodeElement,
     Difference,
     DifferenceKind,
     Finding,
+    FindingKind,
     InterfaceDeclaration,
     Pairing,
     Requirement,
@@ -79,6 +81,7 @@ def paired_finding(pairing: Pairing) -> Finding:
         spec=declaration.spec,
         requirement_ids=declaration.requirement_ids,
         subject=declaration.qualified_name,
+        kind=shape_kind(declaration.qualified_name, declaration.shape),
         spec_location=declaration.location,
         code_location=element.location,
         differences=tuple(differences),
@@ -139,6 +142,7 @@ def _dead_finding(declaration: InterfaceDeclaration) -> Finding:
         spec=declaration.spec,
         requirement_ids=declaration.requirement_ids,
         subject=declaration.qualified_name,
+        kind=shape_kind(declaration.qualified_name, declaration.shape),
         spec_location=declaration.location,
         code_location=None,
         differences=(),
@@ -166,6 +170,7 @@ def _traced_requirement_finding(spec_name: str, requirement: Requirement, elemen
         spec=spec_name,
         requirement_ids=(requirement_id,),
         subject=requirement_id,
+        kind=FindingKind.REQUIREMENT,
         spec_location=requirement.location,
         code_location=first.location,
         differences=(),

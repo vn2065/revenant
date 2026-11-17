@@ -30,6 +30,7 @@ from revenant.models import (
     ScanResult,
     ScanWarning,
     SourceFile,
+    Spec,
     Status,
     Summary,
 )
@@ -101,9 +102,17 @@ def scan_project(project_root: Path) -> ScanResult:
             summary=summary,
             findings=tuple(findings),
             warnings=tuple(sorted(warnings, key=_warning_order)),
+            requirement_titles=requirement_titles(specs),
         ),
         fix_plans=tuple(plans),
     )
+
+
+@implements("drift-detector-core/REQ-21.2", "drift-detector-core/REQ-21.3")
+def requirement_titles(specs: list[Spec]) -> dict[str, str]:
+    """Return the title of each titled requirement, keyed by its qualified ID (`spec/REQ-N`), with the keys sorted."""
+    titles = {f"{spec.name}/REQ-{requirement.number}": requirement.title for spec in specs for requirement in spec.requirements if requirement.title}
+    return dict(sorted(titles.items()))
 
 
 @implements("drift-detector-core/REQ-12.2", "drift-detector-core/REQ-12.5")

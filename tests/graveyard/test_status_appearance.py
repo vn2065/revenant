@@ -12,7 +12,7 @@ import pytest
 from playwright.sync_api import Browser, Page, sync_playwright
 
 from revenant.graveyard.page import render_static_page
-from revenant.models import Finding, Report, Severity, Status, Summary
+from revenant.models import Finding, FindingKind, Report, Severity, Status, Summary
 
 pytestmark = pytest.mark.browser
 
@@ -32,6 +32,7 @@ def finding(identifier: str, status: Status, severity: Severity, subject: str, h
         spec="candy-ledger",
         requirement_ids=("REQ-3.1",),
         subject=subject,
+        kind=FindingKind.FUNCTION,
         hint=hint,
     )
 

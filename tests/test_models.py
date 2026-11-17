@@ -14,6 +14,7 @@ from revenant.runtime import REQUIREMENTS_ATTRIBUTE
 from revenant.models import (
     ClassShape,
     CodeElement,
+    FindingKind,
     Criterion,
     Difference,
     DifferenceKind,
@@ -99,7 +100,7 @@ MODULE_CLASSES = module_classes()
 
 
 def test_design_declares_every_model_and_enum() -> None:
-    assert len(DESIGN_CLASSES) == 31
+    assert len(DESIGN_CLASSES) == 32
     assert set(MODULE_CLASSES) == set(DESIGN_CLASSES)
 
 
@@ -209,8 +210,8 @@ def test_lists_are_stored_as_tuples() -> None:
 
 
 def test_equal_models_are_hashable_and_equal() -> None:
-    first = Finding(id="a", status=Status.ALIVE, severity=Severity.NONE, subject="f")
-    second = Finding(id="a", status="ALIVE", severity="none", subject="f")  # type: ignore[arg-type]
+    first = Finding(id="a", status=Status.ALIVE, severity=Severity.NONE, subject="f", kind=FindingKind.FUNCTION)
+    second = Finding(id="a", status="ALIVE", severity="none", subject="f", kind="function")  # type: ignore[arg-type]
 
     assert first == second
     assert hash(first) == hash(second)
@@ -246,6 +247,7 @@ def test_status_words_serialise_as_plain_strings() -> None:
         status=Status.HAUNTED,
         severity=Severity.LOW,
         subject="add_candy",
+        kind=FindingKind.FUNCTION,
         differences=(Difference(kind=DifferenceKind.PARAMETER_DEFAULT, subject="count", spec_value="1", code_value="10"),),
         fixes=(FixProposal(finding_id="candy-ledger/REQ-2.1/add_candy", direction=Direction.CODE, target_file="app.py", diff=""),),
     )
@@ -260,7 +262,7 @@ def test_status_words_serialise_as_plain_strings() -> None:
 
 def test_unknown_status_word_is_rejected() -> None:
     with pytest.raises(ValidationError):
-        Finding(id="a", status="UNDEAD", severity="none", subject="f")  # type: ignore[arg-type]
+        Finding(id="a", status="UNDEAD", severity="none", subject="f", kind="function")  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("model", MODEL_TYPES, ids=lambda model: model.__name__)
@@ -360,6 +362,7 @@ FINDING = Finding(
     spec="candy-ledger",
     requirement_ids=("REQ-2.1",),
     subject="add_candy",
+    kind=FindingKind.FUNCTION,
     spec_location=DECLARATION.location,
     code_location=LOCATION,
     differences=(Difference(kind=DifferenceKind.NAME, subject="add_candy", spec_value="add_candy", code_value="add_candies"),),
@@ -538,4 +541,5 @@ def test_generated_models_round_trip_through_json(model: BaseModel) -> None:
 
     assert restored == model
     assert restored.model_dump_json() == serialised
-    assert hash(restored) == hash(model)
+    if not isinstance(model, models.Report):  # Report holds a dict of titles, and a dict is not hashable
+        assert hash(restored) == hash(model)

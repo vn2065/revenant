@@ -516,7 +516,7 @@ def test_errors_are_sorted_by_line() -> None:
 @pytest.mark.parametrize(
     "spec, requirement_count, criterion_count, last_title",
     [
-        ("drift-detector-core", 19, 120, "Unattached spec comments"),
+        ("drift-detector-core", 21, 128, "Requirement titles in the report"),
         ("drift-detector-hardening", 4, 10, "Identical output across operating systems"),
     ],
 )
@@ -564,9 +564,8 @@ def test_requirement_ids_of_this_repositorys_core_spec() -> None:
 
     ids = requirement_ids(parse_requirements(source.text, source.path)[0])
 
-    assert len(ids) == 19 + 120
-    assert {"REQ-1", "REQ-3.14", "REQ-5.7", "REQ-18.5", "REQ-19.5", "REQ-19.6"} <= ids
-    assert "REQ-20" not in ids
+    assert len(ids) == 21 + 128
+    assert {"REQ-1", "REQ-3.14", "REQ-5.7", "REQ-18.5", "REQ-19.5", "REQ-19.6", "REQ-20.4", "REQ-21.4"} <= ids
 
 
 # Design conformance and tags

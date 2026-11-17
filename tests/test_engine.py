@@ -1,5 +1,6 @@
 import ast
 import hashlib
+import json
 import socket
 from pathlib import Path
 from unittest.mock import patch
@@ -9,9 +10,9 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from revenant import engine
-from revenant.engine import find_fix_plan, scan_project
+from revenant.engine import find_fix_plan, requirement_titles, scan_project
 from revenant.fixes.proposals import FixError
-from revenant.models import Direction, ErrorKind, FixPlan, FixProposal, Report, ScanResult, Status, Summary, WarningKind
+from revenant.models import Direction, ErrorKind, FindingKind, FixPlan, FixProposal, Location, Report, Requirement, ScanResult, Spec, Status, Summary, WarningKind
 from revenant.report.json_report import render_json
 from revenant.report.markdown_report import render_markdown
 from revenant.runtime import REQUIREMENTS_ATTRIBUTE
@@ -477,3 +478,44 @@ def test_blank_lines_and_unrelated_functions_keep_every_finding_id(stable_projec
 
     assert sorted(finding.id for finding in report.findings) == baseline_ids
     assert report.errors == ()
+
+
+def test_each_finding_has_its_kind_and_the_report_has_the_titles_of_titled_requirements(candy_project) -> None:  # type: ignore[no-untyped-def]
+    requirements = "### Requirement 2: Add candy\n\n#### Acceptance Criteria\n\n1. one\n\n### Requirement 3: Eat candy\n\n#### Acceptance Criteria\n\n1. eaten\n"
+
+    result = scan_project(candy_project(requirements=requirements))
+
+    assert [finding.kind for finding in result.report.findings] == [FindingKind.FUNCTION]
+    assert result.report.requirement_titles == {"candy-ledger/REQ-2": "Add candy", "candy-ledger/REQ-3": "Eat candy"}
+
+
+def test_a_report_with_errors_has_no_requirement_titles(candy_project) -> None:  # type: ignore[no-untyped-def]
+    result = scan_project(candy_project(requirements="### Requirement 2: Add candy\n\n### Requirement One: Broken\n"))
+
+    assert result.report.errors
+    assert result.report.findings == ()
+    assert result.report.requirement_titles == {}
+
+
+def test_requirement_titles_are_keyed_by_qualified_id_in_sorted_order_and_leave_out_untitled_requirements() -> None:
+    def requirement(number: int, title: str | None) -> Requirement:
+        return Requirement(number=number, title=title, location=Location(file="requirements.md", line=number))
+
+    specs = [
+        Spec(name="zeta", requirements=(requirement(1, "Zeta one"),)),
+        Spec(name="alpha", requirements=(requirement(5, "Alpha five"), requirement(2, None), requirement(3, "Alpha three"))),
+    ]
+
+    titles = requirement_titles(specs)
+
+    assert list(titles) == ["alpha/REQ-3", "alpha/REQ-5", "zeta/REQ-1"]
+    assert titles == {"alpha/REQ-3": "Alpha three", "alpha/REQ-5": "Alpha five", "zeta/REQ-1": "Zeta one"}
+
+
+def test_the_json_report_carries_the_kind_of_each_finding_and_the_requirement_titles(candy_project) -> None:  # type: ignore[no-untyped-def]
+    requirements = "### Requirement 2: Add candy\n\n#### Acceptance Criteria\n\n1. one\n"
+
+    payload = json.loads(render_json(scan_project(candy_project(requirements=requirements)).report))
+
+    assert payload["findings"][0]["kind"] == "function"
+    assert payload["requirement_titles"] == {"candy-ledger/REQ-2": "Add candy"}

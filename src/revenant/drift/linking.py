@@ -10,6 +10,7 @@ covers only itself. Coverage compares dot-separated numbers, so `REQ-1` does not
 `REQ-10`.
 """
 
+from revenant.drift.kinds import shape_kind
 from revenant.models import CodeElement, ErrorKind, Finding, ScanError, Severity, Spec, SpecReference, Status
 from revenant.runtime import implements
 from revenant.spec_parser.requirements_parser import requirement_ids
@@ -89,6 +90,7 @@ def _ghost_finding(element: CodeElement, reference: SpecReference, index: dict[s
         spec=reference.spec,
         requirement_ids=(reference.requirement_id,),
         subject=element.qualified_name,
+        kind=shape_kind(element.qualified_name, element.shape),
         spec_location=None,
         code_location=reference.location,
         differences=(),

@@ -10,6 +10,7 @@ from revenant.models import (
     Direction,
     ErrorKind,
     Finding,
+    FindingKind,
     FixProposal,
     Location,
     Report,
@@ -34,6 +35,7 @@ def haunted_finding() -> Finding:
     return Finding(
         id="candy-ledger/REQ-2.1/add_candy",
         status=Status.HAUNTED,
+        kind=FindingKind.FUNCTION,
         severity=Severity.HIGH,
         spec="candy-ledger",
         requirement_ids=("REQ-2.1",),
@@ -78,7 +80,7 @@ def document_of(report: Report) -> dict[str, object]:
 def test_the_top_level_keys_follow_the_report_model() -> None:
     document = document_of(report_with())
 
-    assert list(document) == ["schema_version", "tool_version", "summary", "findings", "errors", "warnings"]
+    assert list(document) == ["schema_version", "tool_version", "summary", "requirement_titles", "findings", "errors", "warnings"]
     assert document["schema_version"] == "1"
     assert document["tool_version"] == "0.1.0"
 

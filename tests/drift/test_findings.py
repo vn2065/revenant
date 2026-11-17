@@ -10,6 +10,7 @@ from revenant.drift.linking import spec_index
 from revenant.models import (
     ClassShape,
     CodeElement,
+    FindingKind,
     Criterion,
     Difference,
     DifferenceKind,
@@ -482,6 +483,7 @@ def test_findings_that_are_not_dead_are_never_changed(status: Status) -> None:
         spec="candy-ledger" if status is not Status.GHOST else None,
         requirement_ids=("REQ-2.1",),
         subject="add_candy",
+        kind=FindingKind.FUNCTION,
         code_location=Location(file="candy_ledger/routes.py", line=18),
         hint=None if status is Status.ALIVE else "A hint.",
     )

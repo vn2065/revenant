@@ -8,6 +8,7 @@ from revenant.code_scanner.declarations import extract_class, extract_signature,
 from revenant.code_scanner.rendering import render_class, render_signature
 from revenant.code_scanner.tags import definition_tags, read_comment_tags, read_implements_imports
 from revenant.drift.comparison import compare_shapes
+from revenant.drift.kinds import shape_kind
 from revenant.fixes import proposals
 from revenant.fixes.proposals import RENAME_NOTE, FixError, FixUnavailable, code_fix_plan, propose_fixes, spec_fix_plan
 from revenant.spec_parser.design_parser import parse_design
@@ -15,6 +16,7 @@ from revenant.fixes.source_patching import content_sha256
 from revenant.models import (
     ClassShape,
     CodeElement,
+    FindingKind,
     Difference,
     DifferenceKind,
     Direction,
@@ -118,6 +120,7 @@ def plan_for(
         status=Status.HAUNTED,
         severity=Severity.HIGH,
         subject=element_name,
+        kind=shape_kind(element_name, code_shape),
         differences=tuple(compare_shapes(declared, code_shape)),
     )
     return code_fix_plan(
@@ -349,7 +352,7 @@ def test_a_finding_that_is_not_haunted_is_refused() -> None:
         block_first_line=3,
         block_last_line=5,
     )
-    finding = Finding(id=FINDING_ID, status=Status.ALIVE, severity=Severity.NONE, subject="add")
+    finding = Finding(id=FINDING_ID, status=Status.ALIVE, severity=Severity.NONE, subject="add", kind=FindingKind.FUNCTION)
 
     with pytest.raises(ValueError, match="HAUNTED"):
         code_fix_plan(finding, Pairing(declaration=declaration, element=element), SourceFile(path=CODE_PATH, text=code_text))
@@ -501,6 +504,7 @@ def spec_plan_for(design_text: str, code_text: str, declared_name: str, qualifie
         status=Status.HAUNTED,
         severity=Severity.HIGH,
         subject=element_name,
+        kind=shape_kind(element_name, code_shape),
         differences=tuple(compare_shapes(declaration.shape, code_shape)),
     )
     return spec_fix_plan(finding, Pairing(declaration=declaration, element=element), SourceFile(path=DESIGN_PATH, text=design_text))
@@ -560,6 +564,7 @@ def test_propose_fixes_returns_the_code_plan_then_the_spec_plan() -> None:
         status=Status.HAUNTED,
         severity=Severity.LOW,
         subject="add",
+        kind=shape_kind("add", element.shape),
         differences=tuple(compare_shapes(declaration.shape, element.shape)),
     )
 
@@ -585,6 +590,7 @@ def test_propose_fixes_names_the_side_that_has_no_proposal() -> None:
         status=Status.HAUNTED,
         severity=Severity.HIGH,
         subject="Candy",
+        kind=shape_kind("Candy", element.shape),
         differences=tuple(compare_shapes(declaration.shape, element.shape)),
     )
 

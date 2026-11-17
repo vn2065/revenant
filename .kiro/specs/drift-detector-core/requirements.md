@@ -278,3 +278,25 @@ Out of scope (later specs; the design leaves extension points for them): turning
 4. THE Reporter SHALL list the warnings after the errors in the Markdown report, in a Warnings section, and SHALL list them in the JSON report in a `warnings` list.
 5. THE CLI SHALL NOT let a warning change the findings or the exit code, and a scan that has only warnings SHALL report its findings as it would without them.
 6. WHEN a `# spec:` comment whose text contains `REQ-` sits at the end of a code line that is not a `def` or `class` line (Requirement 3.14), THE Code Scanner SHALL report a warning at the comment's line. The warning SHALL read "<file>:<line>: Spec comment at the end of a code line is not a tag. Put it on the def/class line or on its own line above the definition." and SHALL name no definition, so that it adds no sentence to a DEAD hint.
+
+### Requirement 20: Finding kind
+
+**User Story:** As a developer and as a reader of the Spec Graveyard, I want each finding to say what kind of element it describes, so that nobody has to guess the kind from a name.
+
+#### Acceptance Criteria
+
+1. THE Drift Detector SHALL give each finding a kind, one of `function`, `method`, `class`, `model` or `requirement`.
+2. THE Drift Detector SHALL derive the kind of a finding about a declaration or an element from its shape and qualified name: a function is `function`, or `method` when its qualified name holds a dot; a class with a data model is `model`; any other class is `class`. THE Drift Detector SHALL NOT derive the kind from the letter case of a name.
+3. THE Drift Detector SHALL give the ALIVE finding of a traced requirement the kind `requirement`, and SHALL give GHOST findings the kind of the element that carries the tag.
+4. THE JSON report SHALL include `kind` in each finding.
+
+### Requirement 21: Requirement titles in the report
+
+**User Story:** As a reader of the Spec Graveyard, I want each requirement's title in the report, so that the graveyard can show it on the sign of its plot.
+
+#### Acceptance Criteria
+
+1. THE Reporter SHALL include a `requirement_titles` object in the report. It has one entry for each requirement that has a title, keyed by the qualified requirement ID (`spec/REQ-N`) and valued by that title from requirements.md.
+2. THE `requirement_titles` object SHALL list its keys in sorted order, so that identical input gives identical output (Requirement 15.1).
+3. A requirement without a title SHALL NOT appear in the `requirement_titles` object.
+4. WHEN a scan reports errors, THE report SHALL have an empty `requirement_titles` object.

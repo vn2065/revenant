@@ -4,7 +4,7 @@ from importlib import resources
 from pathlib import Path
 
 from revenant.graveyard.page import render_static_page
-from revenant.models import Difference, DifferenceKind, Finding, Location, Report, Severity, Status, Summary
+from revenant.models import Difference, DifferenceKind, Finding, FindingKind, Location, Report, Severity, Status, Summary
 from revenant.report.markdown_report import render_markdown
 
 DATA_ELEMENT = re.compile(r'<script type="application/json" id="revenant-data">(.*?)</script>', re.DOTALL)
@@ -20,6 +20,7 @@ def haunted(subject: str = "eat_candy") -> Finding:
         spec="candy-ledger",
         requirement_ids=("REQ-3.1",),
         subject=subject,
+        kind=FindingKind.FUNCTION,
         spec_location=Location(file=".kiro/specs/candy-ledger/design.md", line=44),
         code_location=Location(file="candy_ledger/routes.py", line=39),
     )
@@ -104,6 +105,7 @@ def differing(subject: str = "eat_candy") -> Finding:
         spec="candy-ledger",
         requirement_ids=("REQ-3.1",),
         subject=subject,
+        kind=FindingKind.FUNCTION,
         differences=(
             Difference(kind=DifferenceKind.PARAMETER_DEFAULT, subject="amount", spec_value="1", code_value="2"),
             Difference(kind=DifferenceKind.NAME, subject=subject, spec_value=subject, code_value="eat"),

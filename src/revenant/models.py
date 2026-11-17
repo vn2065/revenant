@@ -18,7 +18,7 @@ Conventions:
 
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from revenant.runtime import implements
 
@@ -42,6 +42,15 @@ class Severity(StrEnum):
     MEDIUM = "medium"
     LOW = "low"
     NONE = "none"
+
+
+@implements("drift-detector-core/REQ-20.1")
+class FindingKind(StrEnum):
+    FUNCTION = "function"
+    METHOD = "method"
+    CLASS = "class"
+    MODEL = "model"
+    REQUIREMENT = "requirement"
 
 
 # Difference kinds, which fix severity.
@@ -259,6 +268,7 @@ class FixProposal(BaseModel):
     "drift-detector-core/REQ-10.7",
     "drift-detector-core/REQ-11.1",
     "drift-detector-core/REQ-11.3",
+    "drift-detector-core/REQ-20.3",
 )
 class Finding(BaseModel):
     model_config = MODEL_CONFIG
@@ -269,6 +279,7 @@ class Finding(BaseModel):
     spec: str | None = None
     requirement_ids: tuple[str, ...] = ()
     subject: str
+    kind: FindingKind
     spec_location: Location | None = None
     code_location: Location | None = None
     differences: tuple[Difference, ...] = ()
@@ -328,13 +339,14 @@ class Summary(BaseModel):
     untraced_requirements: tuple[str, ...] = ()
 
 
-@implements("drift-detector-core/REQ-14.2", "drift-detector-core/REQ-13.8")
+@implements("drift-detector-core/REQ-14.2", "drift-detector-core/REQ-13.8", "drift-detector-core/REQ-21.1")
 class Report(BaseModel):
     model_config = MODEL_CONFIG
 
     schema_version: str = "1"
     tool_version: str
     summary: Summary
+    requirement_titles: dict[str, str] = Field(default_factory=dict)
     findings: tuple[Finding, ...] = ()
     errors: tuple[ScanError, ...] = ()
     warnings: tuple[ScanWarning, ...] = ()

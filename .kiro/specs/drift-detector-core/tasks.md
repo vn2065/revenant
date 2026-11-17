@@ -266,3 +266,15 @@ Working rules for every task:
   - `git switch haunted`, then `revenant scan examples/candy_ledger`: 2 HAUNTED, 1 DEAD and 1 GHOST, each with its severity and hint, and exit 1. Show both fix proposals for one HAUNTED finding without `--apply`, then `git switch main`.
   - At the repository root, the save hook's summary shows this spec's own declarations as ALIVE.
   - _Requirements: 17.5, 11.1_
+
+- [x] 7. Slice 6 (graveyard redesign data)
+
+- [x] 7.1 Finding kind
+  - Add `FindingKind` and the `kind` field of `Finding`. `drift/kinds.py` holds `shape_kind`, which gives each paired, DEAD and GHOST finding its kind from the shape and the qualified name. The traced requirement findings get `requirement`. Update every test that builds a `Finding`.
+  - Tests: each kind from its shape (including a capitalised function name that is not a model); the JSON report carries `kind`.
+  - _Requirements: 20.1 to 20.4_
+
+- [x] 7.2 Requirement titles in the report
+  - Add `Report.requirement_titles`, filled by `requirement_titles(specs)` in `engine.py`. It is keyed by `spec/REQ-N`, sorted by key, and leaves out untitled requirements. An errors-only report has an empty object.
+  - Tests: keys are sorted and untitled requirements are left out; a report with errors has no titles; the JSON report carries the titles.
+  - _Requirements: 21.1 to 21.4_

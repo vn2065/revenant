@@ -451,6 +451,27 @@ class CodeElement(BaseModel):
     location: Location
 ```
 
+Finding kinds, which give the shape of a graveyard stone.
+
+Implements: REQ-20.1
+
+```python
+class FindingKind(StrEnum):
+    FUNCTION = "function"
+    METHOD = "method"
+    CLASS = "class"
+    MODEL = "model"
+    REQUIREMENT = "requirement"
+```
+
+Kind of a declaration or element, from its shape and name only (`drift/kinds.py`).
+
+Implements: REQ-20.2
+
+```python
+def shape_kind(qualified_name: str, shape: FunctionSignature | ClassShape) -> FindingKind: ...
+```
+
 Findings and fix proposals.
 
 Implements: REQ-10.1, REQ-10.7, REQ-11.1, REQ-11.3
@@ -474,8 +495,13 @@ class FixProposal(BaseModel):
     target_file: str
     diff: str
     notes: tuple[str, ...] = ()
+```
 
+Finding.
 
+Implements: REQ-10.1, REQ-10.7, REQ-11.1, REQ-11.3, REQ-20.3
+
+```python
 class Finding(BaseModel):
     id: str
     status: Status
@@ -483,6 +509,7 @@ class Finding(BaseModel):
     spec: str | None = None
     requirement_ids: tuple[str, ...] = ()
     subject: str
+    kind: FindingKind
     spec_location: Location | None = None
     code_location: Location | None = None
     differences: tuple[Difference, ...] = ()
@@ -490,7 +517,7 @@ class Finding(BaseModel):
     fixes: tuple[FixProposal, ...] = ()
 ```
 
-Report.
+Errors and summary.
 
 Implements: REQ-14.2, REQ-13.8
 
@@ -519,15 +546,29 @@ class Summary(BaseModel):
     ghost: int = 0
     untraced: int = 0
     untraced_requirements: tuple[str, ...] = ()
+```
 
+Report.
 
+Implements: REQ-14.2, REQ-13.8, REQ-21.1
+
+```python
 class Report(BaseModel):
     schema_version: str = "1"
     tool_version: str
     summary: Summary
+    requirement_titles: dict[str, str] = Field(default_factory=dict)
     findings: tuple[Finding, ...] = ()
     errors: tuple[ScanError, ...] = ()
     warnings: tuple[ScanWarning, ...] = ()
+```
+
+Requirement titles in the report, keyed by `spec/REQ-N`, sorted by key and without untitled requirements (`engine.py`).
+
+Implements: REQ-21.2, REQ-21.3
+
+```python
+def requirement_titles(specs: list[Spec]) -> dict[str, str]: ...
 ```
 
 Unattached spec comment warnings (task 3.8).
