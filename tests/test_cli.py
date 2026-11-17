@@ -357,11 +357,47 @@ def test_a_haunted_finding_without_a_code_proposal_exits_two_with_the_hint(candy
     assert "no code fix is available for `candy-ledger/REQ-2.1/Candy`. No code proposal: `Candy` is not a model" in result.stderr
 
 
-def test_the_spec_direction_is_refused_until_task_5_3(candy_project) -> None:  # type: ignore[no-untyped-def]
+def test_the_spec_direction_prints_a_fix_for_the_design_file_and_exits_zero(candy_project) -> None:  # type: ignore[no-untyped-def]
     result = runner.invoke(app, ["fix", FIX_ID, "--direction", "spec", "--path", str(candy_project(code=CHANGED_CODE))])
 
+    assert result.exit_code == 0
+    assert result.stdout.startswith(
+        f"Fix for {FIX_ID}, direction spec, changing .kiro/specs/candy-ledger/design.md:\n\n--- a/.kiro/specs/candy-ledger/design.md\n"
+    )
+    assert "+def add_candy(name: str, count: int = 10) -> None: ...\n" in result.stdout
+
+
+def test_without_apply_neither_direction_changes_a_file(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=CHANGED_CODE)
+    before = digests(root)
+
+    for direction in ("code", "spec"):
+        runner.invoke(app, ["fix", FIX_ID, "--direction", direction, "--path", str(root)])
+
+    assert digests(root) == before
+
+
+@pytest.mark.parametrize(("direction", "written"), [("code", "candy_ledger/routes.py"), ("spec", ".kiro/specs/candy-ledger/design.md")])
+def test_apply_writes_the_fix_prints_the_changed_path_and_a_fresh_scan_is_alive(candy_project, direction: str, written: str) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=CHANGED_CODE)
+
+    result = runner.invoke(app, ["fix", FIX_ID, "--direction", direction, "--path", str(root), "--apply"])
+
+    assert result.exit_code == 0
+    assert result.stdout == f"{written}\n"
+    rescanned = runner.invoke(app, ["scan", str(root)])
+    assert rescanned.exit_code == 0
+    assert "1 ALIVE (hidden; use --show-alive)" in rescanned.stdout
+
+
+def test_apply_with_an_unknown_id_exits_two_and_changes_nothing(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=CHANGED_CODE)
+    before = digests(root)
+
+    result = runner.invoke(app, ["fix", "candy-ledger/REQ-9/nothing", "--direction", "code", "--path", str(root), "--apply"])
+
     assert result.exit_code == 2
-    assert "task 5.3" in result.stderr
+    assert digests(root) == before
 
 
 @pytest.mark.parametrize("arguments", [["--direction", "sideways"], []])

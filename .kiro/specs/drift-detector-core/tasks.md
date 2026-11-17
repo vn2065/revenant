@@ -232,7 +232,7 @@ Working rules for every task:
   - Tests in `tests/fixes/test_applying.py`: a CRLF file stays CRLF; a BOM is kept; a file changed after the scan is refused and left unchanged.
   - _Requirements: 12.3, 12.4_
 
-- [ ] 5.3 Add `--direction spec` and `--apply` to `revenant fix`
+- [x] 5.3 Add `--direction spec` and `--apply` to `revenant fix`
   - `cli.py`: both directions, and `--apply`, which prints the changed path.
   - Tests in `tests/test_cli.py`: without `--apply` no file changes in either direction; with `--apply` the file changes and a fresh scan reports ALIVE; exit codes 0 and 2.
   - _Requirements: 12.1, 12.2, 12.3, 12.5_

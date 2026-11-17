@@ -1,7 +1,7 @@
 """Command-line interface for Revenant.
 
-`scan` is implemented here (Requirements 13.1 to 13.8). `fix` prints the code proposal for one
-HAUNTED finding (Requirements 12.1, 12.2 and 12.5). The spec direction and `--apply` arrive in task 5.3.
+`scan` is implemented here (Requirements 13.1 to 13.8). `fix` prints a proposal for one HAUNTED
+finding, in either direction, and writes it with `--apply` (Requirements 12.1 to 12.5).
 Exit codes: 0 when no failing finding exists, 1 when one does, and 2 for a tool error.
 """
 
@@ -12,6 +12,7 @@ from typing import Annotated, NoReturn
 import typer
 
 from revenant.engine import find_fix_plan, scan_project
+from revenant.fixes.applying import ApplyError, apply_fix_plan
 from revenant.models import Direction, FixProposal, ScanError, Status
 from revenant.report.json_report import render_json
 from revenant.report.markdown_report import render_markdown
@@ -59,10 +60,11 @@ def scan(
 @app.command()
 def fix(
     finding_id: Annotated[str, typer.Argument(help="The ID of a HAUNTED finding, as the report lists it.")],
-    direction: Annotated[str, typer.Option("--direction", help="Which side changes: code. The spec side arrives in task 5.3.")],
+    direction: Annotated[str, typer.Option("--direction", help="Which side changes: code or spec.")],
     path: Annotated[Path, typer.Option("--path", help="The project to fix. Defaults to the current folder.")] = Path("."),
+    apply: Annotated[bool, typer.Option("--apply", help="Write the fix to its file. Without it, the fix is only printed.")] = False,
 ) -> None:
-    """Print the fix for one HAUNTED finding. Nothing is written."""
+    """Print the fix for one HAUNTED finding. With --apply, write it to its file."""
     chosen = _parse_direction(direction)
     result = scan_project(path)
     if result.report.errors:
@@ -76,17 +78,22 @@ def fix(
     plan = find_fix_plan(result, finding_id, chosen)
     if plan is None:
         _refuse(f"no {chosen.value} fix is available for `{finding_id}`. {finding.hint or ''}".rstrip())
-    sys.stdout.buffer.write(_fix_text(plan.proposal).encode("utf-8"))
-    sys.stdout.flush()
+    if not apply:
+        sys.stdout.buffer.write(_fix_text(plan.proposal).encode("utf-8"))
+        sys.stdout.flush()
+        return
+    try:
+        apply_fix_plan(path, plan)
+    except ApplyError as error:
+        _refuse(str(error))
+    typer.echo(plan.proposal.target_file)
 
 
 def _parse_direction(text: str) -> Direction:
     name = text.strip().lower()
-    if name == Direction.SPEC.value:
-        _refuse("the spec direction is not available yet. It arrives in task 5.3.")
-    if name != Direction.CODE.value:
+    if name not in (Direction.CODE.value, Direction.SPEC.value):
         raise typer.BadParameter("choose code or spec.", param_hint="--direction")
-    return Direction.CODE
+    return Direction(name)
 
 
 def _fix_text(proposal: FixProposal) -> str:
