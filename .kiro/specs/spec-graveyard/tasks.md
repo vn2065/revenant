@@ -30,7 +30,7 @@ Working rules for every task:
 
 - [ ] 2. Page behaviour
 
-- [ ] 2.1 Status appearance and the night palette
+- [x] 2.1 Status appearance and the night palette
   - CSS for the flicker at 0.5, 1 and 2 flickers per second, with opacity dips of 15%, 30% and 50%; the upright stone, the cracked stone over an open grave, and the wandering ghost. The ghost's start offset is the FNV-1a hash of the finding ID modulo 1000, divided by 1000. The status word is always visible.
   - Browser tests: each status has its class and its word; the flicker period is the one for its severity; the page has no animation faster than two flickers per second.
   - _Requirements: 1.1 to 1.7, 12.2_

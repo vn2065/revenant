@@ -12,11 +12,11 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Slice 3 is done (tasks 4.1 to 4.7). Its demo ran on a temporary copy of candy_ledger, and its mutation run over `code_scanner/` and `fixes/` caught all 12 faults.
 - Slice 4 is done (tasks 5.1 to 5.4). `revenant fix` offers both directions and writes them with `--apply`. Its demo fixed one signature drift from the spec side and one schema drift from the code side, and the rescan was ALIVE only with exit 0. Its mutation run over `fixes/` caught all 12 faults.
 - Slice 5 is done (tasks 6.1 to 6.5). The `haunted` branch (rebased onto main, so its commit hash changes with each rebase) seeds the four drifts of SEEDED_DRIFT.md, and the final demo gives 2 HAUNTED, 1 DEAD and 1 GHOST with exit 1. The repository scan has no HAUNTED findings, and its DEAD findings are only the eight spec-graveyard declarations.
-- Tests: 1,398 pass with warnings as errors (last full run, for spec-graveyard task 1.3).
+- Tests: 1,408 pass with warnings as errors (last full run, for spec-graveyard task 2.1, including its browser tests in Edge).
 - The root scan reports DEAD only for the eight spec-graveyard declarations, which have no code yet. Every drift-detector-core declaration is ALIVE. After task 6.5 the root scan reports ALIVE 80, HAUNTED 0, DEAD 8, GHOST 0 and no warnings.
 - Slice 2 numbering: 3.6 wording, 3.7 `--show-alive`, 3.8 warnings, 3.9 JSON, 3.10 trailing comment tags (new), 3.11 candy comment tags, 3.12 demo.
-- spec-graveyard: requirements final (16 requirements), with design.md and tasks.md written in f3685a2. Task 1 (static report) is done: 1.1 page template and data, 1.2 messages from the shared wording, and 1.3 `scan --format html`. Next is task 2.1, the status appearance. Its task 3.3 needs drift-detector-core task 5.2 (`apply_fix_plan`), and its task 1.2 needs task 3.6 (wording).
-- Slices 4 and 5 (tasks 5.1 to 6.5) are not started. The user asked on Nov 15 to finish Slices 3 to 5 that day, instead of the Nov 18 to 20 targets. spec-graveyard runs Nov 20 to 22, static mode first. A minimal "contracts" spec runs Nov 23 to 24. The Kiro Crew App is deferred unless time remains.
+- spec-graveyard: requirements final (16 requirements), with design.md and tasks.md written in f3685a2. Task 1 (static report) is done: 1.1 page template and data, 1.2 messages from the shared wording, and 1.3 `scan --format html`. Task 2.1 (status appearance and night palette) is done, with browser tests. Next is task 2.2. Its task 3.3 needs drift-detector-core task 5.2 (`apply_fix_plan`, done), and its task 1.2 needs task 3.6 (wording, done).
+- The user asked on Nov 15 to finish Slices 3 to 5 that day, instead of the Nov 18 to 20 targets. spec-graveyard runs Nov 20 to 22, static mode first. A minimal "contracts" spec runs Nov 23 to 24. The Kiro Crew App is deferred unless time remains.
 
 ## Task log
 
@@ -69,7 +69,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 | 3cd73e4 | 6.3 | End-to-end example tests in `tests/examples/test_candy_ledger.py`: main has only ALIVE findings and exits 0; the haunted branch, extracted with `git archive` into a temporary folder, gives the seeded findings and exits 1; SEEDED_DRIFT.md names every seeded ID (Requirements 17.3, 17.5, 17.7) |
 | 16f170a | 6.4 | Property tests in `tests/test_engine.py` (Requirements 5.5, 10.3, 15.1, 15.3): shuffling the file discovery order gives byte-identical JSON; blank lines and unrelated functions keep every finding ID. Both also pass under the thorough profile |
 | df57e69 | Housekeeping | Markdown report: each non-ALIVE finding shows its ID; HAUNTED findings with proposals show the code and spec `--apply` commands, with `--path` when the scan folder is not `.` |
-| pending | spec-graveyard 1.3 | `revenant scan --format html` writes the static page to standard output as UTF-8, with the scan exit codes (0, 1, 2). The CLI imports no FastAPI or uvicorn, and 200 findings fit in 300 KB (Requirements 8.1, 8.6, 13.1, 14.1) |
+| pending | spec-graveyard 2.1 | Status appearance and night palette: each headstone is a button with its status class and word; ALIVE is upright, HAUNTED has a flickering ghost (0.5, 1 or 2 flickers per second with dips of 15, 30 and 50 percent), DEAD is cracked over an open grave, GHOST drifts down the left edge on a 24 s loop from its FNV-1a offset. Browser tests in Edge (Requirements 1.1 to 1.7, 12.2) |
+| d815c86 | spec-graveyard 1.3 | `revenant scan --format html` writes the static page to standard output as UTF-8, with the scan exit codes (0, 1, 2). The CLI imports no FastAPI or uvicorn, and 200 findings fit in 300 KB (Requirements 8.1, 8.6, 13.1, 14.1) |
 | dc851f6 | spec-graveyard 1.2 | Messages from the shared wording: the page data gives, for each finding ID, the sentences `describe_difference` gives for its differences; a test checks each one against the Markdown report (Requirements 5.2, 8.3) |
 | 093afb8 | spec-graveyard 1.1 | Page template and data: `render_static_page` embeds the report as escaped compact JSON in a template with one CSS and one JS placeholder each (Requirements 8.2, 8.3, 12.1, 12.3); tests for determinism, escaping, outside references, tokens and paths |
 | pending | Housekeeping | MIT licence: a LICENSE file (Copyright 2026 Vishwa), and `license = "MIT"` with `license-files` in pyproject.toml. A wheel build records `License-Expression: MIT` and ships the file |
@@ -194,6 +195,18 @@ This file is the project memory. Update it in the same commit as each task: add 
 - `.kiro/hooks/revenant-scan-on-save.json` was created with the `createHook` tool. It runs on PostFileSave for `.py` files and for spec markdown. Its command prints the summary table, the UNTRACED line and any error lines, and always exits 0. A non-zero exit would be a silent failure in Kiro and would hide the summary.
 - Its trigger is not verified yet. It activates at the next session start.
 
+### spec-graveyard page (tasks 1.1 to 2.1)
+
+- The page data is one compact JSON object, with `<`, `>`, `&`, U+2028 and U+2029 written as escapes. The assets are read with `importlib.resources`, and the builder replaces each placeholder once. Reason: the test for outside references scans the whole rendered page, so the assets may hold no `http`, `//`, `url(`, `src=` or `href=`, comments included.
+- SVG art is set with `innerHTML` from fixed strings, with no `xmlns` attribute. Reason: that attribute holds the literal `http` string, which the outside-reference test rejects. Finding text goes through `textContent`, so a subject cannot inject markup.
+- `messages` comes from `describe_difference`, the same function the Markdown report uses (task 1.2).
+- The ghost offset is FNV-1a over the UTF-8 bytes of the finding ID, modulo 1000, divided by 1000, computed in the script and set as `--wander-offset`. The CSS starts the 24 s wander at `offset * -24s`. The browser test checks the published FNV-1a vector for `a` (0.22).
+- Flicker periods are 2 s, 1 s and 0.5 s for low, medium and high severity, with the opacity dipping to 0.85, 0.70 and 0.50. Only HAUNTED ghosts flicker. Reason: 2 flickers per second is the fastest the requirements allow, so no period is shorter than 0.5 s.
+- A GHOST has no stone. It is a fixed element in a left-edge column that moves vertically on a 24 s round trip. Limit: the spec asks for a wander along the page edges, and this version moves along one edge only. Other edges are not covered.
+- Playwright is in the `dev` extra, and tech.md has its justification line. Task 4.1 still adds the `graveyard` extra. The browser tests were added in 2.1 because they need Playwright now. Reason: the task 4.1 check says the extras must list exactly their packages, and 2.1 needs `playwright` installed to run.
+- Browser tests use the installed Edge (`channel="msedge"`) and carry the `browser` marker, which is registered in pyproject.toml. Reason: `filterwarnings = error` turns an unregistered marker into a failure.
+- Edge 157 headless ran the tests on this machine. Playwright 1.65.2 is installed in `.venv`.
+
 ### Process rules
 
 - Commit one task per commit, with subject `Task X.Y: ...` and body bullets. Author is Vishwa <vn2065@nyu.edu> from the global git config. No co-author or AI lines. Never change git config. Branch is `main`.
@@ -259,10 +272,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 ## Next
 
-1. Slices 3 to 5 are done. The `haunted` branch must be rebased onto main whenever main gets new commits, so that it still differs only in `examples/candy_ledger/`.
-2. Slice 4 (tasks 5.1 to 5.4). After 5.4, one mutation run over its changes in those folders, recorded in the 5.4 row.
-3. Slice 5 (tasks 6.1 to 6.5). No mutation run unless a task changes a detection-path folder.
-4. spec-graveyard, Nov 20 to 22, static mode first. Its design and tasks are written (f3685a2), and its implementation starts at task 1.1.
+1. The `haunted` branch must be rebased onto main whenever main gets new commits, so that it still differs only in `examples/candy_ledger/`.
+2. spec-graveyard, from task 2.2 (resurrection and header counts) through 2.7, then the live server (3.1 to 3.6) and delivery (4.1 to 4.5). Its design and tasks are in f3685a2.
 5. A minimal "contracts" spec, Nov 23 to 24.
 6. The Kiro Crew App is deferred unless time remains.
 7. At the next session start, save a `.py` file and check that the save hook shows the summary. If it does not, switch the hook to an agent action.

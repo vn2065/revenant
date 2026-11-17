@@ -1,15 +1,156 @@
 /*
- * spec-graveyard Requirements 1, 2 and 7: the night palette, the status animations and the
- * reduced-motion rules. Task 1.1 sets only the base page. The statuses and animations follow in
- * tasks 2.1 and 2.6.
+ * spec-graveyard Requirements 1, 2 and 7: the night palette and the status appearance (task 2.1).
+ * This file holds the upright and cracked stones, the flicker of a HAUNTED ghost, and the wandering
+ * GHOST. Resurrection (task 2.2) and the reduced-motion rules (task 2.6) follow.
  */
 :root {
   color-scheme: dark;
+  --night: #14161c;
+  --stone: #2b2f3a;
+  --stone-edge: #4a4f5e;
+  --stone-fill: #3a4050;
+  --text: #e7e3d6;
+  --ghost-light: #a8d8c8;
+  --grave-dark: #050507;
+  --soil: #3b2f25;
+  --crack: #0c0d10;
 }
 
 body {
   margin: 0;
-  background: #14161c;
-  color: #e7e3d6;
+  background: var(--night);
+  color: var(--text);
   font-family: system-ui, sans-serif;
+}
+
+#graveyard {
+  padding: 1.5rem 1.5rem 1.5rem 4.5rem;
+}
+
+.headstones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+}
+
+.headstone {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  width: 9.5rem;
+  padding: 0.75rem 0.5rem;
+  border: 1px solid var(--stone-edge);
+  border-radius: 0.5rem;
+  background: var(--stone);
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.art {
+  display: block;
+  width: 6rem;
+  height: 7.5rem;
+}
+
+.art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.stone-body {
+  fill: var(--stone-fill);
+  stroke: var(--stone-edge);
+  stroke-width: 2;
+}
+
+.crack {
+  fill: none;
+  stroke: var(--crack);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.soil {
+  fill: var(--soil);
+}
+
+.grave {
+  fill: var(--grave-dark);
+}
+
+.ghost-body {
+  fill: var(--ghost-light);
+}
+
+.spirit-body {
+  fill: var(--ghost-light);
+  opacity: 0.85;
+}
+
+.status-word {
+  margin-top: 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.subject {
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+/* A HAUNTED ghost flickers at 0.5, 1 or 2 flickers per second for low, medium or high severity. */
+.status-haunted.severity-low .ghost {
+  animation: flicker-low 2s ease-in-out infinite;
+}
+
+.status-haunted.severity-medium .ghost {
+  animation: flicker-medium 1s ease-in-out infinite;
+}
+
+.status-haunted.severity-high .ghost {
+  animation: flicker-high 0.5s ease-in-out infinite;
+}
+
+@keyframes flicker-low {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.85; }
+}
+
+@keyframes flicker-medium {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+@keyframes flicker-high {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+/* A GHOST is a spirit with no stone. It drifts down the left edge on a 24 s round trip, starting
+   at its offset from the finding ID, so the same finding always starts in the same place. */
+.status-ghost {
+  position: fixed;
+  top: 0;
+  left: 0.75rem;
+  width: 4.5rem;
+  padding: 0.25rem;
+  border-color: transparent;
+  background: transparent;
+  animation: wander 24s ease-in-out infinite;
+  animation-delay: calc(var(--wander-offset, 0) * -24s);
+}
+
+.status-ghost .art {
+  width: 4rem;
+  height: 5rem;
+}
+
+@keyframes wander {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(75vh); }
 }

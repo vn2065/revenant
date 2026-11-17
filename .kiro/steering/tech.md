@@ -74,4 +74,5 @@ Keep dependencies minimal. Every new dependency needs a one-line justification i
 - `typer`: CLI.
 - `pytest` (dev): test runner.
 - `hypothesis` (dev): property-based tests, required for the parsers.
+- `playwright` (dev): drives the installed Microsoft Edge (`channel="msedge"`) for the graveyard browser tests (`pytest -m browser`). The `revenant` package does not depend on it.
 - `fastapi` (demo and dev only): runs the `examples/candy_ledger` sample app, and lets a test check that `@implements` leaves its endpoints intact. The `revenant` package does not depend on it.

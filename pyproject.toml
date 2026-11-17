@@ -19,6 +19,7 @@ dev = [
     "pytest>=8",
     "hypothesis>=6.100",
     "fastapi>=0.110",
+    "playwright>=1.50",
 ]
 
 [project.scripts]
@@ -34,3 +35,4 @@ packages = ["src/revenant"]
 testpaths = ["tests"]
 addopts = "--import-mode=importlib"
 filterwarnings = ["error"]
+markers = ["browser: drives the installed Microsoft Edge through Playwright (needs the dev extra)"]
