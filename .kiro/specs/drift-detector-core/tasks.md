@@ -227,7 +227,7 @@ Working rules for every task:
   - Tests in `tests/fixes/test_proposals.py`: text outside the block is unchanged; a rename changes the finding ID as 11.5 allows. Property test (Hypothesis): for generated differing shapes, applying the `spec` plan makes the declaration equal the code.
   - _Requirements: 11.1, 11.5, 11.6_
 
-- [ ] 5.2 Apply fix plans safely
+- [x] 5.2 Apply fix plans safely
   - `fixes/applying.py`: check `base_sha256`, restore line endings and BOM, write to a temporary file in the same folder, and swap it in with `os.replace`.
   - Tests in `tests/fixes/test_applying.py`: a CRLF file stays CRLF; a BOM is kept; a file changed after the scan is refused and left unchanged.
   - _Requirements: 12.3, 12.4_
