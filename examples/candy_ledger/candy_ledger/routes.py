@@ -9,6 +9,7 @@ app = FastAPI(title="Candy Ledger")
 LEDGER: dict[str, CandyItem] = {}
 
 
+# spec: candy-ledger/REQ-9
 def _require(name: str) -> CandyItem:
     if name not in LEDGER:
         raise HTTPException(status_code=404, detail=f"No candy named {name!r}.")
@@ -38,16 +39,9 @@ def get_candy(name: str) -> CandyItem:
 @app.post("/candies/{name}/eat")
 @implements("candy-ledger/REQ-3.1")
 @ensures("candy-ledger/REQ-3.1", lambda result, **_: result.count >= 0)
-def eat_candy(name: str, amount: int = 1) -> CandyItem:
+def eat_candy(name: str, amount: int = 2) -> CandyItem:
     if amount < 1:
         raise HTTPException(status_code=422, detail="amount must be at least 1.")
     item = _require(name)
     LEDGER[name] = item.model_copy(update={"count": max(0, item.count - amount)})
     return LEDGER[name]
-
-
-@app.get("/stock")
-@implements("candy-ledger/REQ-4.1")
-def stock_summary() -> StockSummary:
-    items = list(LEDGER.values())
-    return StockSummary(total_count=sum(item.count for item in items), distinct_kinds=len({item.kind for item in items}))

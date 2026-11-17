@@ -8,7 +8,7 @@ from revenant.runtime import implements
 @implements("candy-ledger/REQ-1.1", "candy-ledger/REQ-2.1", "candy-ledger/REQ-2.2", "candy-ledger/REQ-3.1")
 class CandyItem(BaseModel):
     name: str
-    kind: str
+    kind: int
     count: int = 1
 
 
