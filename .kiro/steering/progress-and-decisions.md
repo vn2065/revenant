@@ -12,16 +12,25 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Slice 3 is done (tasks 4.1 to 4.7). Its demo ran on a temporary copy of candy_ledger, and its mutation run over `code_scanner/` and `fixes/` caught all 12 faults.
 - Slice 4 is done (tasks 5.1 to 5.4). `revenant fix` offers both directions and writes them with `--apply`. Its demo fixed one signature drift from the spec side and one schema drift from the code side, and the rescan was ALIVE only with exit 0. Its mutation run over `fixes/` caught all 12 faults.
 - Slice 5 is done (tasks 6.1 to 6.5). The `haunted` branch (rebased onto main, so its commit hash changes with each rebase) seeds the four drifts of SEEDED_DRIFT.md, and the final demo gives 2 HAUNTED, 1 DEAD and 1 GHOST with exit 1. The repository scan has no HAUNTED findings, and its DEAD findings are only the eight spec-graveyard declarations.
-- Tests: 1,475 pass with warnings as errors (last full run, for spec-graveyard task 3.1, including the browser tests in Edge).
-- The root scan reports DEAD only for the eight spec-graveyard declarations, which have no code yet. Every drift-detector-core declaration is ALIVE. After task 6.5 the root scan reports ALIVE 80, HAUNTED 0, DEAD 8, GHOST 0 and no warnings.
+- Tests: 1,554 pass with warnings as errors (last full run, after contracts task 4, browser tests in Playwright's Chromium via `REVENANT_BROWSER_CHANNEL=chromium`; locally they still default to Edge).
+- The root scan reports ALIVE 100, HAUNTED 0, DEAD 0, GHOST 0, UNTRACED 23. candy_ledger on main: ALIVE 8 and ENFORCED 1 (candy-ledger/REQ-3.1).
 - Slice 2 numbering: 3.6 wording, 3.7 `--show-alive`, 3.8 warnings, 3.9 JSON, 3.10 trailing comment tags (new), 3.11 candy comment tags, 3.12 demo.
 - spec-graveyard: requirements final (16 requirements), with design.md and tasks.md written in f3685a2. Task 1 (static report) is done: 1.1 page template and data, 1.2 messages from the shared wording, and 1.3 `scan --format html`. Task 2.1 (status appearance and night palette, 37652d2) is done, with browser tests. The user then asked for a redesign that ports `.kiro/specs/spec-graveyard/reference/graveyard-prototype.html`. Its spec is written (requirements, design and tasks, tasks 2.1 to 2.9). The redesign replaces the visuals of 2.1. The drift-detector-core tasks 7.1 (finding kind) and 7.2 (requirement titles) are done. The redesign tasks 2.2 to 2.8 are done: the ported page, the drawer with copy actions and live Resurrect, filters, keyboard and reduced motion. Next is 2.9 (acceptance on candy_ledger on main and haunted), then the live server. Its task 3.3 needs drift-detector-core task 5.2 (`apply_fix_plan`, done), and its task 1.2 needs task 3.6 (wording, done).
 - The user asked on Nov 15 to finish Slices 3 to 5 that day, instead of the Nov 18 to 20 targets. spec-graveyard runs Nov 20 to 22, static mode first. A minimal "contracts" spec runs Nov 23 to 24. The Kiro Crew App is deferred unless time remains.
+- Nov 17: the Kiro credits ran out. spec-graveyard tasks 3.3 to 3.6 and the `contracts` spec (tasks 1 to 4) were built with Claude, outside Kiro, following these steering docs and the specs' tasks. The Devpost write-up says so. Work returns to Kiro when the hackathon credits arrive.
 
 ## Task log
 
 | Commit | Task | Result |
 | --- | --- | --- |
+| 9eaa6f9 | contracts 4 | `eat_candy` carries `@ensures("candy-ledger/REQ-3.1", ...)`; a copy without the `max(0, ...)` guard raises ContractViolation naming the requirement and quoting its criterion. `haunted` rebased (conflict on the `eat_candy` lines resolved by keeping both the contract and the seeded default 2) |
+| 437ca99 | contracts 3 | Graveyard: Enforced seal on signs, "N enforced" in the tally, contracts listed in the drawer |
+| 1cf4a42 | contracts 2 | Scanner reads `requires`/`ensures` as tags; `CodeElement.contracts`; `Report.enforced`; ENFORCED line in Markdown (drift-detector-core Requirement 22) |
+| 228db2f | contracts 1 | `contracts` spec; `requires`, `ensures`, `ContractViolation` and the lazy criterion lookup in `runtime.py` |
+| 0d4f93a | spec-graveyard 3.6 | Timing test against a real uvicorn server on a copy of haunted: about 1.0 s from click to the end of the animation (budget 3 s) |
+| ea0b9de | spec-graveyard 3.5 | Live polling, updates on change, errors in place of findings, the full resurrection (ectoplasm release 0.3 s + rise 0.5 s), 409 refreshes the data |
+| a0304ca | spec-graveyard 3.4 | `revenant graveyard [PATH] --port 8666`; `serve` probes the port; `graveyard` extra (fastapi, uvicorn) |
+| 72747b2 | spec-graveyard 3.3 | `live_fix` and `POST /api/fix`; `/api/report` carries messages and rescans only on a new layout stamp; `REVENANT_BROWSER_CHANNEL` switch for the browser tests |
 | 022b77f | Planning | Steering docs (product, tech, structure, examples) and the drift-detector-core and drift-detector-hardening specs |
 | 697e289 | Planning | Commit-author line removed from the Git section of tech.md |
 | fb98170 | Planning | Python 3.11 target and slice dates in tasks.md |
@@ -241,6 +250,17 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Browser tests use one sample in `tests/graveyard/conftest.py`, so each module reads the same findings. The live test stubs `/api/fix` with Playwright routes on `http://127.0.0.1:8666/`. No server runs, and the token and body are checked in the stubbed request.
 - The reference's `url(#stoneFill)` is replaced by a plain colour, so the page keeps no `url(` value (the outside-reference test rejects it).
 
+### Live server and contracts (Nov 17)
+
+- **Report cache keyed by the layout stamp.** `/api/report` rescans only when the stamp changes (Requirement 11.4); a fix clears the cache. A lock serialises fixes.
+- **409 refreshes the data, not the page.** The page fetches the current report and says the files changed, so the reader keeps their filters and position.
+- **Resurrection in two beats, 0.8 s in all.** The ectoplasm lifts away from the HAUNTED stone (0.3 s), then the rescanned stone settles ALIVE (0.5 s). This restores the reference prototype's lift-off, which the port had lost.
+- **Browser channel switch.** `REVENANT_BROWSER_CHANNEL=chromium` runs the browser tests in Playwright's Chromium (for CI and machines without Edge). The default stays `msedge` (Requirement 14.5).
+- **Contract models live in drift-detector-core (Requirement 22).** `models.py` mirrors that spec's design exactly, so `ContractKind`, `ContractTag` and `EnforcedCriterion` are declared there. The `contracts` spec owns the runtime, the scanner rule and the graveyard.
+- **`ContractViolation` subclasses `AssertionError`.** A broken contract is a bug, not a validation error, so it is not confused with FastAPI's 422.
+- **The criterion text is never copied into code.** It is read from the nearest `.kiro/specs` only when a contract fails; copying it would create drift.
+- **Stacked contracts.** `functools.wraps` carries `__revenant_contracts__` outward, so the outermost function lists every contract.
+
 ### Process rules
 
 - Commit one task per commit, with subject `Task X.Y: ...` and body bullets. Author is Vishwa <vn2065@nyu.edu> from the global git config. No co-author or AI lines. Never change git config. Branch is `main`.
@@ -308,12 +328,10 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 ## Next
 
-1. The `haunted` branch must be rebased onto main whenever main gets new commits, so that it still differs only in `examples/candy_ledger/`.
-2. Section 3 of spec-graveyard: tasks 3.1, 3.2 and 3.7 to 3.9 are done. Left: 3.3 (fix endpoint, which also adds `messages` to the response), 3.4 (`serve` and the `graveyard` command, which needs the `graveyard` extra with uvicorn and its tech.md line), 3.5 (live polling in the page), 3.6 (resurrection timing on a copy of haunted). Then the `contracts` spec (its requirements wait for the user's answers), then delivery (4.1 to 4.5). Rebase `haunted` after each main commit.
-5. A minimal "contracts" spec, Nov 23 to 24.
-6. The Kiro Crew App is deferred unless time remains.
-7. At the next session start, save a `.py` file and check that the save hook shows the summary. If it does not, switch the hook to an agent action.
-8. When spec-graveyard adds dependencies, add their one-line justifications to tech.md.
+1. Rebase `haunted` onto main after each main commit; `git diff --stat main haunted` must list only the two seeded files.
+2. Verify the save hook: open a new session, save a `.py` file, and check that the summary shows. If not, switch the hook to an agent action.
+3. spec-graveyard delivery (4.1 to 4.5): CI workflow (use `REVENANT_BROWSER_CHANNEL=chromium`), `docs/` from haunted, README, browser matrix, demo checkpoint.
+4. Write-up and video (see the director's script). The Kiro Crew App stays deferred unless time remains.
 
 ## Open questions
 
