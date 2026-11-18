@@ -4,6 +4,9 @@ The pages open in the installed Microsoft Edge through Playwright (Requirement 1
 builds its report in this file, so the tests read the same findings.
 """
 
+import os
+import subprocess
+import tarfile
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -12,6 +15,8 @@ from playwright.sync_api import Browser, BrowserContext, Page, sync_playwright
 
 from revenant.graveyard.page import render_static_page
 from revenant.models import Difference, DifferenceKind, Direction, Finding, FindingKind, FixProposal, Location, Report, Severity, Status, Summary
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 
 pytestmark = pytest.mark.browser
 
@@ -79,7 +84,12 @@ def sample_report() -> Report:
 @pytest.fixture(scope="module")
 def edge() -> Iterator[Browser]:
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(channel="msedge", headless=True)
+        # The installed Edge by default; REVENANT_BROWSER_CHANNEL=chromium uses Playwright's own Chromium (CI).
+        channel = os.environ.get("REVENANT_BROWSER_CHANNEL", "msedge")
+        if channel == "chromium":
+            browser = playwright.chromium.launch(headless=True)
+        else:
+            browser = playwright.chromium.launch(channel=channel, headless=True)
         yield browser
         browser.close()
 
@@ -108,3 +118,27 @@ def open_page(edge: Browser, tmp_path: Path) -> Iterator[OpenPage]:
 @pytest.fixture
 def report() -> Report:
     return sample_report()
+
+
+def extract_haunted(destination: Path) -> Path:
+    """Extract examples/candy_ledger from the haunted branch with git archive, without switching branches."""
+    archive = destination / "haunted.tar"
+    completed = subprocess.run(
+        ["git", "archive", "--format=tar", f"--output={archive}", "haunted", "examples/candy_ledger"],
+        cwd=REPOSITORY_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        pytest.fail(f"the haunted branch is missing; fetch it with `git fetch origin haunted:haunted`. git said: {completed.stderr.strip()}")
+    extract_options = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
+    with tarfile.open(archive) as tar:
+        tar.extractall(destination / "extracted", **extract_options)
+    return destination / "extracted" / "examples" / "candy_ledger"
+
+
+@pytest.fixture
+def haunted_project(tmp_path: Path) -> Path:
+    """A temporary copy of the haunted example, safe to fix."""
+    return extract_haunted(tmp_path)

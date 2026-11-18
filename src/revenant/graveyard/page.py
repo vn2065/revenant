@@ -28,7 +28,7 @@ ESCAPES = {
 @implements("spec-graveyard/REQ-8.2", "spec-graveyard/REQ-8.3", "spec-graveyard/REQ-12.1", "spec-graveyard/REQ-12.3")
 def render_static_page(report: Report) -> str:
     """Return the static HTML page for `report`. The same report always gives the same text."""
-    return _page({"live": False, "messages": _messages(report), "report": report.model_dump(mode="json")})
+    return _page({"live": False, "messages": report_messages(report), "report": report.model_dump(mode="json")})
 
 
 @implements("spec-graveyard/REQ-9.2", "spec-graveyard/REQ-10.2", "spec-graveyard/REQ-11.1")
@@ -37,7 +37,7 @@ def render_live_page(report: Report, token: str, content_version: str) -> str:
     return _page(
         {
             "live": True,
-            "messages": _messages(report),
+            "messages": report_messages(report),
             "report": report.model_dump(mode="json"),
             "token": token,
             "version": content_version,
@@ -50,7 +50,7 @@ def _page(payload: dict[str, object]) -> str:
     return PLACEHOLDER.sub(lambda match: values[match.group(1)], _asset("graveyard.html"))
 
 
-def _messages(report: Report) -> dict[str, list[str]]:
+def report_messages(report: Report) -> dict[str, list[str]]:
     """Return, for each finding ID, the sentences for its differences, as the Markdown report writes them (Requirement 5.2)."""
     return {finding.id: [describe_difference(difference) for difference in finding.differences] for finding in report.findings}
 

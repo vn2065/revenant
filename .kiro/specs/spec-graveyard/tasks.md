@@ -125,7 +125,7 @@ The redesign ports `reference/graveyard-prototype.html` and replaces the first v
   - Tests: the stamp changes when a file's modification time changes and not otherwise; the content version changes when content changes and not for a touch alone; both ignore absolute paths.
   - _Requirements: 10.4, 11.3, 11.4_
 
-- [ ] 3.3 Fix endpoint
+- [x] 3.3 Fix endpoint
   - `live_fix` and `POST /api/fix`. The order of checks is Host, Origin, token, version, then finding. A version that differs from the content version gives 409. Only HAUNTED findings of the current scan are accepted. The fix is applied with `apply_fix_plan`, then the project is scanned again, and the response carries the new report.
   - The response also carries messages (the sentences of each finding, as in the static page), which the drawer uses in live mode.
   - Tests: a successful HAUNTED fix changes the file and returns ALIVE in the same response; a stale version gives 409 and changes nothing; a finding that is not HAUNTED gives 400; an unknown finding gives 400; a `path` field in the body is ignored.

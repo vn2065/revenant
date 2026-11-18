@@ -193,6 +193,7 @@ class LiveFixResult(BaseModel):
     message: str
     version: str
     report: Report | None = None
+    messages: dict[str, list[str]] = {}
 ```
 
 Implements: REQ-10.1, REQ-10.4, REQ-10.5, REQ-10.6, REQ-10.7

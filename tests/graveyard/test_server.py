@@ -59,7 +59,8 @@ def test_a_missing_or_wrong_token_is_refused_on_the_fix_route(client: TestClient
 def test_the_server_origin_and_the_right_token_pass_the_checks(client: TestClient) -> None:
     response = request(client, "POST", "/api/fix", host=OWN_HOST, origin=f"http://{OWN_HOST}", **{"x-revenant-token": TOKEN})
 
-    assert response.status_code == 501  # the checks pass; the fix itself is task 3.3
+    assert response.status_code == 400  # the checks pass; the empty body is then refused by the fix endpoint (task 3.3)
+    assert "finding_id" in response.json()["message"]
 
 
 def test_the_page_carries_the_token_and_findings_equal_a_scan_of_the_same_files(client: TestClient) -> None:
