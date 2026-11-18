@@ -108,7 +108,7 @@ The redesign ports `reference/graveyard-prototype.html` and replaces the first v
   - Browser tests: the text and a narrower column with no ghosts; the wisp and a wider column with one.
   - _Requirements: 21.1, 21.2_
 
-- [ ] 2.9 Static report acceptance
+- [x] 2.9 Static report acceptance
   - Check that the static report offers Requirements 1 to 8, except live resurrection and live updates, on the `candy_ledger` example, on main and on `haunted`.
   - Browser test on the static report of the example, with the checks of tasks 2.3 to 2.8 (except live resurrection and live updates).
   - _Requirements: 8.5_
@@ -170,5 +170,6 @@ The redesign ports `reference/graveyard-prototype.html` and replaces the first v
 - [ ] 4.5 Demo checkpoint
   - On the `haunted` branch (available after `drift-detector-core` task 6.2): `revenant graveyard examples/candy_ledger`, press "Resurrect" on one HAUNTED finding, and watch it turn ALIVE in under 3 s. Record the measured time in the progress notes.
   - _Requirements: 15.1, 15.2_
+
 
 
