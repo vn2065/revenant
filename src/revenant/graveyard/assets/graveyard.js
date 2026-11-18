@@ -167,7 +167,7 @@
       stoneSVG(finding) +
       (finding.status === "DEAD" ? '<span class="pit" aria-hidden="true"></span>' : "") +
       '<span class="name">' + nameHTML(finding.subject) + "</span>" +
-      '<span class="status-word">' + finding.status + "</span></button>"
+      '<span class="status-word' + (finding.status === "ALIVE" ? " visually-hidden" : "") + '">' + WORDS[finding.status] + "</span></button>"
     );
   }
 
@@ -178,7 +178,7 @@
       '" aria-label="' + esc(finding.subject + ": ghost, claims " + claims) + '">' +
       '<span class="orb" aria-hidden="true"></span>' +
       '<span><span class="name">' + nameHTML(finding.subject) + "<small>claims " + esc(claims) + "</small></span>" +
-      '<span class="status-word">GHOST</span></span></button>'
+      '<span class="status-word">' + WORDS.GHOST + "</span></span></button>"
     );
   }
 
@@ -193,21 +193,39 @@
     );
   }
 
-  function headline(counts) {
-    var parts = [];
-    if (counts.HAUNTED) {
-      parts.push(word(counts.HAUNTED) + (counts.HAUNTED === 1 ? " finding is haunted" : " findings are haunted"));
+  /* Requirement-level findings are "requirements"; every other kind is an "interface" (Requirement 19.5). */
+  function nounOf(finding) {
+    return finding.kind === "requirement" ? "requirement" : "interface";
+  }
+
+  function headline() {
+    var groups = {};
+    var ghosts = 0;
+    items().forEach(function (finding) {
+      if (finding.status === "GHOST") {
+        ghosts += 1;
+      } else if (finding.status === "HAUNTED" || finding.status === "DEAD") {
+        var key = finding.status + "|" + nounOf(finding);
+        groups[key] = (groups[key] || 0) + 1;
+      }
+    });
+    var clauses = [];
+    ["HAUNTED", "DEAD"].forEach(function (status) {
+      ["interface", "requirement"].forEach(function (noun) {
+        var count = groups[status + "|" + noun] || 0;
+        if (count) {
+          var plural = count === 1 ? noun : noun + "s";
+          clauses.push(word(count) + " " + plural + (count === 1 ? " is " : " are ") + status.toLowerCase());
+        }
+      });
+    });
+    if (ghosts) {
+      clauses.push(word(ghosts) + (ghosts === 1 ? " ghost wanders" : " ghosts wander") + " outside the fence");
     }
-    if (counts.DEAD) {
-      parts.push(word(counts.DEAD) + (counts.DEAD === 1 ? " is dead" : " are dead"));
-    }
-    if (counts.GHOST) {
-      parts.push(word(counts.GHOST) + (counts.GHOST === 1 ? " ghost wanders" : " ghosts wander") + " outside the fence");
-    }
-    if (parts.length === 0) {
+    if (clauses.length === 0) {
       return "Everything is alive. Rest easy.";
     }
-    var sentence = parts.length === 1 ? parts[0] : parts.length === 2 ? parts[0] + " and " + parts[1] : parts[0] + ", " + parts[1] + ", and " + parts[2];
+    var sentence = clauses.length === 1 ? clauses[0] : clauses.slice(0, -1).join(", ") + (clauses.length === 2 ? " and " : ", and ") + clauses[clauses.length - 1];
     return sentence.charAt(0).toUpperCase() + sentence.slice(1) + ".";
   }
 
@@ -264,7 +282,7 @@
 
   function updateHeader(animate) {
     var counts = countsOf();
-    document.getElementById("epitaph").textContent = headline(counts);
+    document.getElementById("epitaph").textContent = headline();
     Object.keys(counts).forEach(function (status) {
       setCount(document.querySelector('[data-count="' + status + '"]'), counts[status], animate);
     });
@@ -319,12 +337,11 @@
   function render(entrance) {
     var plots = document.getElementById("plots");
     plots.innerHTML = sectionsHTML(items());
-    document.getElementById("wisps").innerHTML = items()
-      .filter(function (finding) {
-        return finding.status === "GHOST";
-      })
-      .map(wispHTML)
-      .join("");
+    var ghosts = items().filter(function (finding) {
+      return finding.status === "GHOST";
+    });
+    document.getElementById("wisps").innerHTML = ghosts.length ? ghosts.map(wispHTML).join("") : '<p class="empty-fence">No ghosts tonight.</p>';
+    document.getElementById("graveyard-yard").classList.toggle("no-ghosts", ghosts.length === 0);
     document.getElementById("graveyard-yard").classList.toggle("settled", !entrance);
     applyFilters();
   }

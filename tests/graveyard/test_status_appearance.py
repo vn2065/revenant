@@ -15,6 +15,7 @@ pytestmark = pytest.mark.browser
 FLICKER_PERIOD_MS = {"low": 2000, "medium": 1000, "high": 500}
 FLICKER_DIP = {"low": 0.85, "medium": 0.7, "high": 0.5}
 GLYPHS = {"function": "\u0192", "method": "\u0192", "class": "C", "model": "{ }", "requirement": "\u00a7"}
+SENTENCE_CASE = {"ALIVE": "Alive", "HAUNTED": "Haunted", "DEAD": "Dead", "GHOST": "Ghost"}
 SHAPE_PREFIX = {"function": "M6 92 V30", "method": "M6 92 V30", "class": "M4 92 V18", "model": "M4 92 V18", "requirement": "M14 92 V58"}
 PALETTE = {
     "--night": "#161b2e",
@@ -77,8 +78,13 @@ def test_each_finding_has_its_status_word_visible_and_its_kind_glyph(open_page, 
 
     for item in report.findings:
         grave = page.locator(f'[data-id="{item.id}"]')
-        assert grave.locator(".status-word").inner_text() == item.status.value
-        assert grave.locator(".status-word").is_visible(), item.id
+        word = grave.locator(".status-word")
+        assert word.text_content() == SENTENCE_CASE[item.status.value], item.id
+        if item.status is Status.ALIVE:
+            assert "visually-hidden" in (word.get_attribute("class") or ""), item.id
+            assert word.bounding_box()["width"] <= 1, item.id
+        else:
+            assert word.is_visible(), item.id
         if item.status is not Status.GHOST:  # a wisp has no stone, so no glyph and no kind in its label
             assert grave.locator("text.glyph").text_content() == GLYPHS[item.kind.value], item.id
             assert item.kind.value in (grave.get_attribute("aria-label") or ""), item.id

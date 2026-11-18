@@ -45,7 +45,7 @@ def test_each_sign_shows_its_requirement_and_its_title(open_page, report: Report
 def test_the_headline_and_tally_come_from_the_counts(open_page, report: Report) -> None:  # type: ignore[no-untyped-def]
     page = open_page(report)
 
-    assert page.locator("#epitaph").inner_text() == "Three findings are haunted, one is dead, and one ghost wanders outside the fence."
+    assert page.locator("#epitaph").inner_text() == "Three interfaces are haunted, one interface is dead, and one ghost wanders outside the fence."
     counts = {status: page.locator(f'[data-count="{status}"]').inner_text() for status in ("ALIVE", "HAUNTED", "DEAD", "GHOST", "UNTRACED")}
     assert counts == {"ALIVE": "4", "HAUNTED": "3", "DEAD": "1", "GHOST": "1", "UNTRACED": "1"}
     assert "candy-ledger/REQ-6" in page.locator("#untraced-list").text_content()
@@ -181,7 +181,10 @@ def test_reduced_motion_runs_no_animation_and_still_shows_every_word(open_page, 
     assert page.evaluate("() => document.getAnimations().length") == 0
     assert page.locator('[data-count="ALIVE"]').inner_text() == "4"
     for item in report.findings:
-        assert page.locator(f'[data-id="{item.id}"] .status-word').is_visible(), item.id
+        word = page.locator(f'[data-id="{item.id}"] .status-word')
+        assert word.text_content() == {"ALIVE": "Alive", "HAUNTED": "Haunted", "DEAD": "Dead", "GHOST": "Ghost"}[item.status.value], item.id
+        if item.status is not Status.ALIVE:  # an ALIVE word is hidden from sight, but read by screen readers
+            assert word.is_visible(), item.id
 
 
 def live_page(edge, report: Report, fix_reply):  # type: ignore[no-untyped-def]
@@ -223,7 +226,7 @@ def test_live_resurrect_posts_the_fix_with_the_token_and_shows_the_rescanned_sto
         page.wait_for_selector(f'[data-id="{EAT_HIGH}"].status-alive')
 
         assert calls == [{"token": "token-1", "body": {"finding_id": EAT_HIGH, "direction": "code", "version": "v1"}}]
-        assert page.locator("#epitaph").inner_text() == "Two findings are haunted, one is dead, and one ghost wanders outside the fence."
+        assert page.locator("#epitaph").inner_text() == "Two interfaces are haunted, one interface is dead, and one ghost wanders outside the fence."
         assert page.locator("#drawer").get_attribute("class") == "drawer"
     finally:
         context.close()
