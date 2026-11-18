@@ -232,7 +232,7 @@ def test_live_resurrect_posts_the_fix_with_the_token_and_shows_the_rescanned_sto
         context.close()
 
 
-def test_live_resurrect_on_a_changed_file_asks_the_reader_to_refresh(edge, report: Report) -> None:  # type: ignore[no-untyped-def]
+def test_live_resurrect_on_a_changed_file_says_so_and_changes_no_stone(edge, report: Report) -> None:  # type: ignore[no-untyped-def]
     def stale(_report: Report) -> tuple[int, dict]:
         return 409, {"status": 409, "message": "stale", "version": "v2", "report": None}
 
@@ -242,7 +242,7 @@ def test_live_resurrect_on_a_changed_file_asks_the_reader_to_refresh(edge, repor
         page.click("#d-resurrect")
         page.wait_for_selector("#toast.show")
 
-        assert "Refresh the page" in page.locator("#toast").inner_text()
+        assert "The files changed since this page last scanned" in page.locator("#toast").inner_text()
         assert page.locator(f'[data-id="{EAT_HIGH}"]').get_attribute("class") == "grave status-haunted sev-high"
     finally:
         context.close()

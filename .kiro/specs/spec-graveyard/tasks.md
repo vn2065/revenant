@@ -136,7 +136,7 @@ The redesign ports `reference/graveyard-prototype.html` and replaces the first v
   - Tests: uvicorn is monkeypatched to receive `host="127.0.0.1"` and the port; a busy port exits 2 and names the port; with the server module made unimportable, the command prints the install command and exits 2.
   - _Requirements: 9.1 to 9.3, 9.5, 14.2, 14.3_
 
-- [ ] 3.5 Live page: polling, Resurrect and updates
+- [x] 3.5 Live page: polling, Resurrect and updates
   - `render_live_page` embeds the token and the content version. The script polls `/api/layout` every 2 s while the tab is visible, stops while hidden and asks once when visible again. A changed stamp fetches `/api/report`. A changed status animates. A 409 refreshes the page and says so. Errors replace the findings. "Resurrect" in the drawer sends the fix request for the chosen direction (task 2.5 provides the button and the request).
   - Browser tests: polling stops while the tab is hidden (visibility emulated); Resurrect turns the stone ALIVE; a 409 shows the refresh message; errors replace the findings.
   - _Requirements: 10.1, 11.1, 11.2, 11.5, 11.6_

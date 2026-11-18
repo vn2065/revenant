@@ -25,6 +25,9 @@
     model: "M4 92 V18 L10 10 H58 L64 18 V92 Z",
     requirement: "M14 92 V58 Q14 50 22 50 H46 Q54 50 54 58 V92 Z"
   };
+  var POLL_MS = 2000; /* Requirement 11.1 */
+  var RELEASE_MS = 300; /* the ectoplasm lifts away from the haunted stone */
+  var RISE_MS = 500; /* then the stone settles, ALIVE: 0.8 s in all (Requirement 15.2) */
   var NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 
   var state = { showAlive: true, query: "", status: "", spec: "", open: null, opener: null, direction: "code", selected: null };
@@ -221,6 +224,9 @@
   }
 
   function headline() {
+    if (report.errors && report.errors.length) {
+      return "The scan has errors, so no findings are shown.";
+    }
     var groups = {};
     var ghosts = 0;
     items().forEach(function (finding) {
@@ -360,9 +366,21 @@
     state.selected = selected ? selected.dataset.id : null;
   }
 
+  /* A scan with errors shows the errors in place of the findings, as the CLI does (Requirement 11.6). */
+  function errorsHTML() {
+    return (
+      '<div class="scan-errors" role="alert"><p>Revenant could not read the project. Fix these, and the graveyard comes back on its own.</p><ul>' +
+      report.errors.map(function (error) {
+        var where = error.location ? error.location.file + ":" + error.location.line : "";
+        return "<li>" + (where ? "<code>" + esc(where) + "</code> " : "") + ticks(error.message) + "</li>";
+      }).join("") +
+      "</ul></div>"
+    );
+  }
+
   function render(entrance) {
     var plots = document.getElementById("plots");
-    plots.innerHTML = sectionsHTML(items());
+    plots.innerHTML = report.errors && report.errors.length ? errorsHTML() : sectionsHTML(items());
     var ghosts = items().filter(function (finding) {
       return finding.status === "GHOST";
     });
@@ -532,23 +550,29 @@
         if (!result.ok || !result.body.report) {
           toast(refusal(result));
           button.disabled = false;
+          if (result.status === 409) {
+            closeDrawer();
+            refreshNow().catch(function () {
+              /* the next poll tries again */
+            });
+          }
           return;
         }
+        var direction = state.direction;
+        var stone = stoneFor(finding.id);
         closeDrawer();
-        report = result.body.report;
-        data.version = result.body.version;
-        if (result.body.messages) {
-          messages = result.body.messages;
-        }
-        updateHeader(true);
-        render(false);
-        var stone = document.querySelector('.grave[data-id="' + CSS.escape(finding.id) + '"]');
-        if (stone && find(finding.id).status === "ALIVE") {
-          stone.classList.add("rising");
-          setTimeout(function () {
-            stone.classList.remove("rising");
-          }, 800);
-          toast(finding.subject + " is alive again. " + (state.direction === "code" ? "The code" : "The spec") + " was updated.");
+        var swap = function () {
+          applyReport(result.body);
+          var now = find(finding.id);
+          if (now && now.status === "ALIVE") {
+            toast(finding.subject + " is alive again. " + (direction === "code" ? "The code" : "The spec") + " was updated.");
+          }
+        };
+        if (stone && !reduced.matches) {
+          stone.classList.add("releasing");
+          setTimeout(swap, RELEASE_MS);
+        } else {
+          swap();
         }
       })
       .catch(function () {
@@ -559,12 +583,108 @@
 
   function refusal(result) {
     if (result.status === 409) {
-      return "The files changed since this page last scanned. Refresh the page.";
+      return "The files changed since this page last scanned. The graveyard now shows them as they are.";
     }
     if (result.status === 403) {
       return "The server refused the request.";
     }
     return result.body.message || "The fix could not be applied.";
+  }
+
+  function stoneFor(id) {
+    return document.querySelector('.grave[data-id="' + CSS.escape(id) + '"]');
+  }
+
+  /* Live mode: take a rescanned report. Findings whose status changed are animated; the rest stay as they are (Requirement 11.5). */
+  function applyReport(next) {
+    var before = {};
+    items().forEach(function (finding) {
+      before[finding.id] = finding.status;
+    });
+    report = next.report;
+    messages = next.messages || {};
+    data.version = next.version;
+    if (state.open !== null) {
+      var open = find(state.open);
+      if (!open || open.status !== before[state.open]) {
+        closeDrawer();
+      }
+    }
+    fillSelects();
+    document.getElementById("status-filter").value = state.status;
+    document.getElementById("spec-filter").value = state.spec;
+    updateHeader(true);
+    render(false);
+    items().forEach(function (finding) {
+      if (before[finding.id] === undefined || before[finding.id] === finding.status) {
+        return;
+      }
+      var stone = stoneFor(finding.id);
+      if (!stone || reduced.matches) {
+        return;
+      }
+      var effect = finding.status === "ALIVE" ? "rising" : "changed";
+      stone.classList.add(effect);
+      setTimeout(function () {
+        stone.classList.remove(effect);
+      }, RISE_MS);
+    });
+  }
+
+  /* Live mode: ask whether any project file changed, and fetch the report only when it did (Requirements 11.1 to 11.4). */
+  var lastStamp = null;
+  var polling = false;
+
+  function getJSON(url) {
+    return fetch(url, { cache: "no-store" }).then(function (response) {
+      if (!response.ok) {
+        throw new Error(url + " answered " + response.status);
+      }
+      return response.json();
+    });
+  }
+
+  function refreshNow() {
+    return getJSON("/api/report").then(function (next) {
+      if (next.version !== data.version) {
+        applyReport(next);
+      }
+    });
+  }
+
+  function poll() {
+    if (polling) {
+      return;
+    }
+    polling = true;
+    getJSON("/api/layout")
+      .then(function (body) {
+        if (body.stamp === lastStamp) {
+          return null;
+        }
+        lastStamp = body.stamp;
+        return refreshNow();
+      })
+      .catch(function () {
+        /* The server may be restarting; the next poll tries again. */
+      })
+      .then(function () {
+        polling = false;
+      });
+  }
+
+  function startPolling() {
+    setInterval(function () {
+      if (!document.hidden) {
+        poll();
+      }
+    }, POLL_MS);
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) {
+        poll();
+      }
+    });
+    poll();
   }
 
   var toastTimer = null;
@@ -662,4 +782,7 @@
   bindControls();
   render(true);
   updateHeader(false);
+  if (live) {
+    startPolling();
+  }
 })();

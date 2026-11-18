@@ -195,8 +195,16 @@ code { font-family: var(--mono); font-size: .92em; color: var(--bone); backgroun
 .sev-medium { --rate: 1s; --dip: .7; }
 .sev-high { --rate: .5s; --dip: .5; }
 
-/* resurrection, played on the rescanned stone in live mode */
-.grave.rising svg { animation: lift .8s cubic-bezier(.3,1.4,.4,1); }
+/* resurrection in live mode: the ectoplasm lifts away (0.3 s), then the rescanned stone settles ALIVE (0.5 s) */
+.grave.releasing .ecto { animation: release .3s ease-out forwards; }
+.grave.releasing .ecto::before, .grave.releasing .ecto::after { animation: none; }
+@keyframes release { to { opacity: 0; transform: translateX(-50%) translateY(-70px) scale(.6); filter: blur(6px); } }
+.grave.rising svg { animation: lift .5s cubic-bezier(.3,1.4,.4,1); }
+.grave.changed svg { animation: flare .5s ease-out; }
+@keyframes flare { 0% { filter: brightness(1.8); } 100% { filter: none; } }
+.scan-errors { max-width: 70ch; padding: 18px 20px; border-radius: 10px; background: #c0645a1f; border: 1px solid #c0645a66; }
+.scan-errors p { margin: 0 0 10px; }
+.scan-errors ul { margin: 0; padding-left: 18px; }
 @keyframes lift { 0% { transform: translateY(0); } 40% { transform: translateY(-8px); } 100% { transform: none; } }
 .grave.rising .slab { stroke: var(--lichen); filter: drop-shadow(0 0 14px #9db59a88); }
 
