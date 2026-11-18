@@ -207,6 +207,20 @@ class SpecReference(BaseModel):
     location: Location
 
 
+@implements("drift-detector-core/REQ-22.1")
+class ContractKind(StrEnum):
+    REQUIRES = "requires"
+    ENSURES = "ensures"
+
+
+@implements("drift-detector-core/REQ-22.1")
+class ContractTag(BaseModel):
+    model_config = MODEL_CONFIG
+
+    kind: ContractKind
+    reference: SpecReference
+
+
 @implements("drift-detector-core/REQ-3.5", "drift-detector-core/REQ-3.6", "drift-detector-core/REQ-4.4")
 class CodeElement(BaseModel):
     model_config = MODEL_CONFIG
@@ -216,6 +230,7 @@ class CodeElement(BaseModel):
     shape: FunctionSignature | ClassShape
     references: tuple[SpecReference, ...] = ()
     location: Location
+    contracts: tuple[ContractTag, ...] = ()
 
 
 # Findings and fix proposals.
@@ -339,7 +354,17 @@ class Summary(BaseModel):
     untraced_requirements: tuple[str, ...] = ()
 
 
-@implements("drift-detector-core/REQ-14.2", "drift-detector-core/REQ-13.8", "drift-detector-core/REQ-21.1")
+@implements("drift-detector-core/REQ-22.2")
+class EnforcedCriterion(BaseModel):
+    model_config = MODEL_CONFIG
+
+    requirement_id: str
+    kind: ContractKind
+    subject: str
+    location: Location
+
+
+@implements("drift-detector-core/REQ-14.2", "drift-detector-core/REQ-13.8", "drift-detector-core/REQ-21.1", "drift-detector-core/REQ-22.2")
 class Report(BaseModel):
     model_config = MODEL_CONFIG
 
@@ -350,6 +375,7 @@ class Report(BaseModel):
     findings: tuple[Finding, ...] = ()
     errors: tuple[ScanError, ...] = ()
     warnings: tuple[ScanWarning, ...] = ()
+    enforced: tuple[EnforcedCriterion, ...] = ()
 
 
 # Project reading.

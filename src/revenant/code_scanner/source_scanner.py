@@ -84,6 +84,7 @@ def _element(
         shape=shape,
         references=tags.references,
         location=Location(file=file, line=node.lineno),
+        contracts=tags.contracts,
     )
 
 

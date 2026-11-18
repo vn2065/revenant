@@ -300,3 +300,14 @@ Out of scope (later specs; the design leaves extension points for them): turning
 2. THE `requirement_titles` object SHALL list its keys in sorted order, so that identical input gives identical output (Requirement 15.1).
 3. A requirement without a title SHALL NOT appear in the `requirement_titles` object.
 4. WHEN a scan reports errors, THE report SHALL have an empty `requirement_titles` object.
+
+### Requirement 22: Contracts in the report
+
+**User Story:** As a reader of the report, I want to see which acceptance criteria are enforced by a runtime contract, so that I know which parts of the spec fail loudly when the code breaks them.
+
+#### Acceptance Criteria
+
+1. WHEN a definition carries `@requires` or `@ensures` from `revenant.runtime`, THE Code Scanner SHALL record each contract's kind and requirement reference on the code element, and SHALL treat the reference as a tag, so that it traces its requirement (Requirement 8) and an unknown ID is a GHOST (Requirement 9).
+2. THE Reporter SHALL include an `enforced` list in the report, with one entry for each contract whose reference resolves to a spec: the qualified requirement ID, the contract kind, the subject and the location, ordered by spec, requirement ID in numeric order, subject and line.
+3. WHEN a scan reports errors, THE report SHALL have an empty `enforced` list.
+4. WHEN at least one criterion is enforced, THE Markdown report SHALL state, after the UNTRACED line, how many criteria are enforced by contracts and which.

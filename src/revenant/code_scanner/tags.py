@@ -32,12 +32,13 @@ import re
 import tokenize
 from dataclasses import dataclass
 
-from revenant.models import ErrorKind, Location, ScanError, SpecReference
+from revenant.models import ContractKind, ContractTag, ErrorKind, Location, ScanError, SpecReference
 from revenant.runtime import QUALIFIED_ID_PATTERN, implements
 
 RUNTIME_MODULE = "revenant.runtime"
 PACKAGE = "revenant"
 TAG_NAME = "implements"
+CONTRACT_NAMES = {"requires": ContractKind.REQUIRES, "ensures": ContractKind.ENSURES}
 EXAMPLE = 'for example `@implements("REQ-1.2")`'
 SPEC_COMMENT = re.compile(r"#\s*spec:\s*(.*)", re.ASCII)
 EXPECTED_ID = "Expected REQ-<number>[.<number>...], optionally prefixed by a spec name and '/', for example 'candy-ledger/REQ-1.2'."
@@ -53,6 +54,7 @@ class ImplementsImports:
 
     function_names: frozenset[str] = frozenset()
     module_names: frozenset[str] = frozenset()
+    contract_names: tuple[tuple[str, ContractKind], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -67,6 +69,7 @@ class DefinitionTags:
     tagged: bool = False
     references: tuple[SpecReference, ...] = ()
     errors: tuple[ScanError, ...] = ()
+    contracts: tuple[ContractTag, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -87,14 +90,18 @@ def read_implements_imports(module: ast.Module) -> ImplementsImports:
     """Collect the names that the module's imports bind to `implements` and to the runtime module."""
     function_names: set[str] = set()
     module_names: set[str] = set()
+    contract_names: dict[str, ContractKind] = {}
     for node in ast.walk(module):
         if isinstance(node, ast.ImportFrom) and node.level == 0:
             if node.module == RUNTIME_MODULE:
                 for alias in node.names:
                     if alias.name == "*":
                         function_names.add(TAG_NAME)
+                        contract_names.update(CONTRACT_NAMES)
                     elif alias.name == TAG_NAME:
                         function_names.add(alias.asname or alias.name)
+                    elif alias.name in CONTRACT_NAMES:
+                        contract_names[alias.asname or alias.name] = CONTRACT_NAMES[alias.name]
             elif node.module == PACKAGE:
                 for alias in node.names:
                     if alias.name == "runtime":
@@ -103,7 +110,11 @@ def read_implements_imports(module: ast.Module) -> ImplementsImports:
             for alias in node.names:
                 if alias.name == RUNTIME_MODULE:
                     module_names.add(alias.asname or alias.name)
-    return ImplementsImports(function_names=frozenset(function_names), module_names=frozenset(module_names))
+    return ImplementsImports(
+        function_names=frozenset(function_names),
+        module_names=frozenset(module_names),
+        contract_names=tuple(sorted(contract_names.items())),
+    )
 
 
 @implements("drift-detector-core/REQ-3.5", "drift-detector-core/REQ-3.12")
@@ -219,15 +230,60 @@ def definition_tags(
     Repeated references are kept once, at their first occurrence in source order.
     """
     decorator_tags = read_implements_tags(node.decorator_list, imports, file)
+    contract_tags = read_contract_tags(node.decorator_list, imports, file)
     sources = [tags for tags in (attached_comment_tag(node, comments), _trailing_def_tag(node, comments)) if tags is not None]
-    if not sources:
+    if not sources and not contract_tags.tagged:
         return decorator_tags
     references = sorted(
-        (*decorator_tags.references, *(reference for source in sources for reference in source.references)),
+        (
+            *decorator_tags.references,
+            *(contract.reference for contract in contract_tags.contracts),
+            *(reference for source in sources for reference in source.references),
+        ),
         key=lambda reference: reference.location.line,
     )
-    errors = (*decorator_tags.errors, *(error for source in sources for error in source.errors))
-    return DefinitionTags(tagged=True, references=_unique(references), errors=errors)
+    errors = (*decorator_tags.errors, *contract_tags.errors, *(error for source in sources for error in source.errors))
+    return DefinitionTags(tagged=True, references=_unique(references), errors=errors, contracts=contract_tags.contracts)
+
+
+@implements("contracts/REQ-6.1", "contracts/REQ-6.2", "contracts/REQ-6.3")
+def read_contract_tags(decorators: list[ast.expr], imports: ImplementsImports, file: str) -> DefinitionTags:
+    """Read the `requires` and `ensures` contracts among one definition's decorators.
+
+    The first positional argument is the requirement ID, a string literal like an `implements` argument; the predicate
+    after it is not read. A contract counts as a tag, so its ID traces its requirement and an unknown ID is a GHOST.
+    """
+    names = dict(imports.contract_names)
+    contracts: list[ContractTag] = []
+    errors: list[ScanError] = []
+    for decorator in decorators:
+        call = decorator if isinstance(decorator, ast.Call) else None
+        kind = _contract_kind(decorator if call is None else call.func, names, imports)
+        if kind is None:
+            continue
+        if call is None or not call.args:
+            errors.append(_tag_error(file, decorator.lineno, f'@{kind.value} needs a requirement ID and a predicate, for example `@{kind.value}("REQ-3.1", lambda result, **_: ...)`.'))
+            continue
+        argument = call.args[0]
+        if not (isinstance(argument, ast.Constant) and isinstance(argument.value, str)):
+            errors.append(_tag_error(file, argument.lineno, f"@{kind.value} needs the requirement ID as a string literal first, but this one is `{ast.unparse(argument)}`."))
+            continue
+        reference = _valid_reference(argument.value, file, argument.lineno)
+        if reference is None:
+            errors.append(_invalid_id_error(argument.value, file, argument.lineno))
+            continue
+        contracts.append(ContractTag(kind=kind, reference=reference))
+    return DefinitionTags(tagged=bool(contracts or errors), references=tuple(contract.reference for contract in contracts), errors=tuple(errors), contracts=tuple(contracts))
+
+
+def _contract_kind(node: ast.expr, names: dict[str, ContractKind], imports: ImplementsImports) -> ContractKind | None:
+    if isinstance(node, ast.Name):
+        return names.get(node.id)
+    if isinstance(node, ast.Attribute) and node.attr in CONTRACT_NAMES:
+        module_name = _dotted_name(node.value)
+        if module_name is not None and module_name in imports.module_names:
+            return CONTRACT_NAMES[node.attr]
+    return None
 
 
 def _trailing_def_tag(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef, comments: dict[int, CommentTag]) -> CommentTag | None:

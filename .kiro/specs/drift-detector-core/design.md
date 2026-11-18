@@ -434,6 +434,21 @@ class Spec(BaseModel):
 
 Code model.
 
+Contract tags read from `@requires` and `@ensures` (the runtime side is in the `contracts` spec).
+
+Implements: REQ-22.1
+
+```python
+class ContractKind(StrEnum):
+    REQUIRES = "requires"
+    ENSURES = "ensures"
+
+
+class ContractTag(BaseModel):
+    kind: ContractKind
+    reference: SpecReference
+```
+
 Implements: REQ-3.5, REQ-3.6, REQ-4.4
 
 ```python
@@ -449,6 +464,7 @@ class CodeElement(BaseModel):
     shape: FunctionSignature | ClassShape
     references: tuple[SpecReference, ...] = ()
     location: Location
+    contracts: tuple[ContractTag, ...] = ()
 ```
 
 Finding kinds, which give the shape of a graveyard stone.
@@ -550,7 +566,19 @@ class Summary(BaseModel):
 
 Report.
 
-Implements: REQ-14.2, REQ-13.8, REQ-21.1
+The criteria that a runtime contract enforces, one entry per resolved contract.
+
+Implements: REQ-22.2
+
+```python
+class EnforcedCriterion(BaseModel):
+    requirement_id: str
+    kind: ContractKind
+    subject: str
+    location: Location
+```
+
+Implements: REQ-14.2, REQ-13.8, REQ-21.1, REQ-22.2
 
 ```python
 class Report(BaseModel):
@@ -561,9 +589,18 @@ class Report(BaseModel):
     findings: tuple[Finding, ...] = ()
     errors: tuple[ScanError, ...] = ()
     warnings: tuple[ScanWarning, ...] = ()
+    enforced: tuple[EnforcedCriterion, ...] = ()
 ```
 
 Requirement titles in the report, keyed by `spec/REQ-N`, sorted by key and without untitled requirements (`engine.py`).
+
+The enforced criteria of the report, from the elements' contract tags, in a fixed order (`engine.py`).
+
+Implements: REQ-22.2
+
+```python
+def enforced_criteria(elements: list[CodeElement], index: dict[str, frozenset[str]]) -> tuple[EnforcedCriterion, ...]: ...
+```
 
 Implements: REQ-21.2, REQ-21.3
 

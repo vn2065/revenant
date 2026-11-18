@@ -14,6 +14,9 @@ from revenant.runtime import REQUIREMENTS_ATTRIBUTE
 from revenant.models import (
     ClassShape,
     CodeElement,
+    ContractKind,
+    ContractTag,
+    EnforcedCriterion,
     FindingKind,
     Criterion,
     Difference,
@@ -100,7 +103,7 @@ MODULE_CLASSES = module_classes()
 
 
 def test_design_declares_every_model_and_enum() -> None:
-    assert len(DESIGN_CLASSES) == 32
+    assert len(DESIGN_CLASSES) == 35
     assert set(MODULE_CLASSES) == set(DESIGN_CLASSES)
 
 
@@ -402,6 +405,8 @@ SAMPLES: dict[type[BaseModel], BaseModel] = {
     InterfaceDeclaration: DECLARATION,
     Spec: Spec(name="candy-ledger", requirements=(), interfaces=(DECLARATION,)),
     SpecReference: ELEMENT.references[0],
+    ContractTag: ContractTag(kind=ContractKind.ENSURES, reference=ELEMENT.references[0]),
+    EnforcedCriterion: EnforcedCriterion(requirement_id="candy-ledger/REQ-3.1", kind=ContractKind.ENSURES, subject="eat_candy", location=LOCATION),
     CodeElement: ELEMENT,
     Difference: FINDING.differences[0],
     FixProposal: PROPOSAL,

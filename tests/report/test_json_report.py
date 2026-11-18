@@ -80,7 +80,7 @@ def document_of(report: Report) -> dict[str, object]:
 def test_the_top_level_keys_follow_the_report_model() -> None:
     document = document_of(report_with())
 
-    assert list(document) == ["schema_version", "tool_version", "summary", "requirement_titles", "findings", "errors", "warnings"]
+    assert list(document) == ["schema_version", "tool_version", "summary", "requirement_titles", "findings", "errors", "warnings", "enforced"]
     assert document["schema_version"] == "1"
     assert document["tool_version"] == "0.1.0"
 
@@ -132,7 +132,7 @@ def test_errors_and_warnings_follow_the_findings_in_that_order() -> None:
 
     document = document_of(report)
 
-    assert list(document)[-3:] == ["findings", "errors", "warnings"]
+    assert list(document)[-4:] == ["findings", "errors", "warnings", "enforced"]
     assert document["errors"] == [{"kind": "tag", "message": "Bad tag.", "location": {"file": "candy_ledger/routes.py", "line": 4}}]
     assert list(document["warnings"][0]) == ["kind", "message", "location", "definition"]
     assert document["warnings"][0]["kind"] == "unattached_comment"

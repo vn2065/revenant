@@ -624,3 +624,84 @@ def test_generated_definitions_get_exactly_their_def_line_trailing_tags(items: l
 
     for name, references in expected.items():
         assert tuple((reference.spec, reference.requirement_id, reference.location.line) for reference in tags[name].references) == references
+
+
+# Contracts as tags (contracts Requirement 6)
+
+CONTRACT_HEADER = "from revenant.runtime import ensures, requires"
+
+
+def contract_tags_of(text: str, name: str = "f") -> DefinitionTags:
+    from revenant.code_scanner.tags import read_contract_tags
+
+    module = ast.parse(text)
+    imports = read_implements_imports(module)
+    node = next(node for node in ast.walk(module) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name)
+    return read_contract_tags(node.decorator_list, imports, FILE)
+
+
+@pytest.mark.parametrize(
+    "header, decorator",
+    [
+        (CONTRACT_HEADER, '@ensures("candy-ledger/REQ-3.1", lambda result, **_: result.count >= 0)'),
+        ("from revenant.runtime import ensures as post", '@post("candy-ledger/REQ-3.1", lambda result, **_: True)'),
+        ("from revenant.runtime import *", '@ensures("candy-ledger/REQ-3.1", lambda result, **_: True)'),
+        ("import revenant.runtime as rt", '@rt.ensures("candy-ledger/REQ-3.1", lambda result, **_: True)'),
+        ("from revenant import runtime", '@runtime.ensures("candy-ledger/REQ-3.1", lambda result, **_: True)'),
+    ],
+)
+def test_every_import_form_reads_the_contract_and_its_id(header: str, decorator: str) -> None:
+    tags = contract_tags_of(source(header, "", decorator, "def f(): pass"))
+
+    assert tags.tagged and tags.errors == ()
+    assert [(contract.kind.value, contract.reference.spec, contract.reference.requirement_id) for contract in tags.contracts] == [
+        ("ensures", "candy-ledger", "REQ-3.1")
+    ]
+    assert tags.references == (SpecReference(spec="candy-ledger", requirement_id="REQ-3.1", location=Location(file=FILE, line=3)),)
+
+
+def test_a_requires_contract_is_read_with_its_kind() -> None:
+    tags = contract_tags_of(source(CONTRACT_HEADER, "", '@requires("REQ-5.1", lambda amount, **_: amount >= 1)', "def f(amount): pass"))
+
+    assert [contract.kind.value for contract in tags.contracts] == ["requires"]
+
+
+def test_another_packages_ensures_is_not_a_contract() -> None:
+    tags = contract_tags_of(source("from icontract import ensure as ensures", "", '@ensures("REQ-1", lambda result: True)', "def f(): pass"))
+
+    assert not tags.tagged and tags.contracts == ()
+
+
+@pytest.mark.parametrize(
+    "decorator, message",
+    [
+        ("@ensures", "needs a requirement ID and a predicate"),
+        ("@ensures()", "needs a requirement ID and a predicate"),
+        ("@ensures(ID, lambda result, **_: True)", "string literal first"),
+        ('@ensures("REQ-x", lambda result, **_: True)', "is not a valid requirement ID"),
+    ],
+)
+def test_malformed_contracts_are_tag_errors(decorator: str, message: str) -> None:
+    tags = contract_tags_of(source(CONTRACT_HEADER, "", decorator, "def f(): pass"))
+
+    assert tags.contracts == ()
+    assert len(tags.errors) == 1
+    assert tags.errors[0].kind is ErrorKind.TAG
+    assert message in tags.errors[0].message
+
+
+def test_definition_tags_merge_implements_and_contract_references() -> None:
+    text = source(
+        "from revenant.runtime import ensures, implements",
+        "",
+        '@implements("REQ-3")',
+        '@ensures("REQ-3.1", lambda result, **_: True)',
+        "def f(): pass",
+    )
+    module = ast.parse(text)
+    node = module.body[-1]
+
+    tags = definition_tags(node, read_implements_imports(module), {}, FILE)  # type: ignore[arg-type]
+
+    assert [reference.requirement_id for reference in tags.references] == ["REQ-3", "REQ-3.1"]
+    assert [contract.reference.requirement_id for contract in tags.contracts] == ["REQ-3.1"]

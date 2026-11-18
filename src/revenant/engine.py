@@ -16,11 +16,13 @@ from pathlib import Path
 from revenant import __version__
 from revenant.code_scanner.source_scanner import scan_source, unattached_comment_warnings
 from revenant.drift.findings import dead_findings, mention_unattached_comments, paired_finding, requirement_findings
-from revenant.drift.linking import ambiguous_reference_errors, ghost_findings, requirement_sort_key, spec_index
+from revenant.drift.linking import ambiguous_reference_errors, candidate_specs, ghost_findings, requirement_sort_key, spec_index
 from revenant.drift.pairing import pair_declarations
 from revenant.fixes.proposals import FixError, FixUnavailable, propose_fixes
 from revenant.models import (
+    CodeElement,
     Direction,
+    EnforcedCriterion,
     ErrorKind,
     Finding,
     FixPlan,
@@ -103,9 +105,32 @@ def scan_project(project_root: Path) -> ScanResult:
             findings=tuple(findings),
             warnings=tuple(sorted(warnings, key=_warning_order)),
             requirement_titles=requirement_titles(specs),
+            enforced=enforced_criteria(elements, index),
         ),
         fix_plans=tuple(plans),
     )
+
+
+@implements("drift-detector-core/REQ-22.2")
+def enforced_criteria(elements: list[CodeElement], index: dict[str, frozenset[str]]) -> tuple[EnforcedCriterion, ...]:
+    """Return one entry per contract whose reference resolves to exactly one spec, in a fixed order."""
+    enforced = []
+    for element in elements:
+        for contract in element.contracts:
+            specs = candidate_specs(contract.reference, index)
+            if len(specs) == 1:
+                enforced.append(
+                    EnforcedCriterion(
+                        requirement_id=f"{specs[0]}/{contract.reference.requirement_id}",
+                        kind=contract.kind,
+                        subject=element.qualified_name,
+                        location=contract.reference.location,
+                    )
+                )
+    enforced.sort(
+        key=lambda item: (item.requirement_id.rpartition("/")[0], requirement_sort_key(item.requirement_id), item.subject, item.location.file, item.location.line)
+    )
+    return tuple(enforced)
 
 
 @implements("drift-detector-core/REQ-21.2", "drift-detector-core/REQ-21.3")

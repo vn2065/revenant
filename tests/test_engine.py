@@ -519,3 +519,47 @@ def test_the_json_report_carries_the_kind_of_each_finding_and_the_requirement_ti
 
     assert payload["findings"][0]["kind"] == "function"
     assert payload["requirement_titles"] == {"candy-ledger/REQ-2": "Add candy"}
+
+
+# Contracts in the report (drift-detector-core Requirement 22, contracts Requirement 6)
+
+CONTRACT_CODE = (
+    "from revenant.runtime import ensures, implements\n\n\n"
+    '@implements("REQ-2.1")\n'
+    '@ensures("REQ-2.1", lambda result, **_: True)\n'
+    "def add_candy(name: str, count: int = 1) -> None:\n    pass\n\n\n"
+    '@ensures("REQ-9", lambda result, **_: True)\n'
+    "def stray() -> None:\n    pass\n"
+)
+
+
+def test_resolved_contracts_are_listed_as_enforced_and_an_unknown_id_is_a_ghost(candy_project) -> None:  # type: ignore[no-untyped-def]
+    report = scan_project(candy_project(code=CONTRACT_CODE)).report
+
+    assert [(item.requirement_id, item.kind.value, item.subject, item.location.line) for item in report.enforced] == [
+        ("candy-ledger/REQ-2.1", "ensures", "add_candy", 5)
+    ]
+    assert sorted((finding.status.value, finding.subject) for finding in report.findings) == [("ALIVE", "add_candy"), ("GHOST", "stray")]
+    assert json.loads(render_json(report))["enforced"][0]["requirement_id"] == "candy-ledger/REQ-2.1"
+    assert "ENFORCED: 1 criterion by contracts (candy-ledger/REQ-2.1)" in render_markdown(report)
+
+
+def test_a_contract_alone_traces_its_requirement(candy_project) -> None:  # type: ignore[no-untyped-def]
+    design = "# Design\n\n## Interfaces\n\nNo interfaces yet.\n"
+    code = 'from revenant.runtime import ensures\n\n\n@ensures("REQ-2.1", lambda result, **_: True)\ndef audit() -> None:\n    pass\n'
+    requirements = "### Requirement 2: Add\n\n#### Acceptance Criteria\n\n1. one\n"
+
+    report = scan_project(candy_project(code=code, design=design, requirements=requirements)).report
+
+    assert [(finding.status.value, finding.id) for finding in report.findings] == [("ALIVE", "candy-ledger/REQ-2")]
+    assert report.summary.untraced == 0
+
+
+def test_a_report_with_errors_has_no_enforced_list(candy_project) -> None:  # type: ignore[no-untyped-def]
+    report = scan_project(candy_project(code=CONTRACT_CODE + "\ndef broken(:\n")).report
+
+    assert report.errors and report.enforced == ()
+
+
+def test_without_contracts_the_markdown_has_no_enforced_line(candy_project) -> None:  # type: ignore[no-untyped-def]
+    assert "ENFORCED" not in render_markdown(scan_project(candy_project(code=MATCHING_CODE)).report)

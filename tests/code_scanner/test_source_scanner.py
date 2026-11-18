@@ -326,6 +326,8 @@ def test_the_models_module_yields_one_element_per_declared_class(design_interfac
     elements, errors = scan_source(source_file)
 
     declared_classes = {name: ids for name, (node, ids) in design_interfaces.items() if isinstance(node, ast.ClassDef)}
+    # models.py also holds the contracts spec's models; this test covers the drift-detector-core ones.
+    elements = [element for element in elements if any(reference.spec == "drift-detector-core" for reference in element.references)]
     assert errors == []
     assert sorted(names(elements)) == sorted(declared_classes)
     for element in elements:

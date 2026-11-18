@@ -77,7 +77,16 @@ def _summary(report: Report) -> list[str]:
         "",
         f"UNTRACED: {summary.untraced} (not a finding; requirements with no interface and no tag: {untraced})",
         "",
+        *_enforced(report),
     ]
+
+
+def _enforced(report: Report) -> list[str]:
+    """The criteria enforced by runtime contracts, when there are any (drift-detector-core Requirement 22.4)."""
+    if not report.enforced:
+        return []
+    criteria = list(dict.fromkeys(item.requirement_id for item in report.enforced))
+    return [f"ENFORCED: {len(criteria)} {'criterion' if len(criteria) == 1 else 'criteria'} by contracts ({', '.join(criteria)})", ""]
 
 
 def _errors(errors: tuple[ScanError, ...]) -> list[str]:
