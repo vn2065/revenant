@@ -28,8 +28,25 @@ ESCAPES = {
 @implements("spec-graveyard/REQ-8.2", "spec-graveyard/REQ-8.3", "spec-graveyard/REQ-12.1", "spec-graveyard/REQ-12.3")
 def render_static_page(report: Report) -> str:
     """Return the static HTML page for `report`. The same report always gives the same text."""
-    data = _script_json({"live": False, "messages": _messages(report), "report": report.model_dump(mode="json")})
-    values = {"DATA": data, "CSS": _asset("graveyard.css"), "JS": _asset("graveyard.js")}
+    return _page({"live": False, "messages": _messages(report), "report": report.model_dump(mode="json")})
+
+
+@implements("spec-graveyard/REQ-9.2", "spec-graveyard/REQ-10.2", "spec-graveyard/REQ-11.1")
+def render_live_page(report: Report, token: str, content_version: str) -> str:
+    """Return the live page for `report`. It carries the token and the content version of the scan it shows."""
+    return _page(
+        {
+            "live": True,
+            "messages": _messages(report),
+            "report": report.model_dump(mode="json"),
+            "token": token,
+            "version": content_version,
+        }
+    )
+
+
+def _page(payload: dict[str, object]) -> str:
+    values = {"DATA": _script_json(payload), "CSS": _asset("graveyard.css"), "JS": _asset("graveyard.js")}
     return PLACEHOLDER.sub(lambda match: values[match.group(1)], _asset("graveyard.html"))
 
 

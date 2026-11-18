@@ -1,4 +1,4 @@
-﻿# Implementation Plan: spec-graveyard
+# Implementation Plan: spec-graveyard
 
 The plan builds the static report first, then the redesigned browser behaviour, then the live server, then delivery. Each task ships its own tests and ends with a check you can run. The plan depends on `drift-detector-core` for the Report model, the wording (task 3.6 there), the fix path (`apply_fix_plan`, task 5.2 there) and the finding kind and requirement titles (tasks 7.1 and 7.2 there). There is no target date yet.
 
@@ -115,7 +115,7 @@ The redesign ports `reference/graveyard-prototype.html` and replaces the first v
 
 - [ ] 3. Live server
 
-- [ ] 3.1 Routes, Host and Origin checks, and the token
+- [x] 3.1 Routes, Host and Origin checks, and the token
   - `graveyard/server.py`: `create_app` with `GET /`, `GET /api/layout` and `GET /api/report`, and `POST /api/fix` (task 3.3). A middleware refuses any Host that is not `127.0.0.1:<port>` or `localhost:<port>`. The fix route refuses a foreign Origin, and a missing or wrong token (`X-Revenant-Token`, compared with `secrets.compare_digest`).
   - Tests with `TestClient`: a bad Host gives 403 on every route; a foreign Origin gives 403; a missing or wrong token gives 403; the page's findings equal a `scan_project` call on the same files.
   - _Requirements: 9.4, 9.6, 10.2, 10.3_
