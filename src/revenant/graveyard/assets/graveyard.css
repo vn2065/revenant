@@ -74,8 +74,23 @@ code { font-family: var(--mono); font-size: .92em; color: var(--bone); backgroun
 .toggle[aria-pressed="true"] { color: var(--bone); border-color: #ffffff4d; background: #ffffff0f; }
 .count { width: 100%; margin: 6px 0 0; text-align: right; font-size: 13px; color: var(--mist); }
 
+[hidden] { display: none !important; }
+
+/* untraced disclosure: the count opens a list whose IDs wrap inside the header */
+.untraced { margin-top: 10px; font-size: 13px; color: var(--mist); max-width: 100%; }
+.disclosure {
+  background: transparent; border: 1px solid #ffffff1f; border-radius: 999px;
+  padding: 4px 12px; color: var(--mist); cursor: pointer; font-size: 13px;
+}
+.disclosure[aria-expanded="true"] { color: var(--bone); background: #ffffff0f; }
+.untraced-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; max-width: 100%; }
+.untraced-list li {
+  font: 12px var(--mono); color: var(--bone); background: #ffffff0d; border-radius: 6px;
+  padding: 2px 8px; max-width: 100%; overflow-wrap: anywhere;
+}
+
 /* ---------- scene ---------- */
-.scene { position: relative; padding-top: 40px; isolation: isolate; }
+.scene { position: relative; padding-top: 40px; isolation: isolate; overflow: hidden; }
 .moon {
   position: absolute; z-index: 0; top: 34px; right: max(5vw, 36px);
   width: 92px; height: 92px; border-radius: 50%;
@@ -95,7 +110,7 @@ code { font-family: var(--mono); font-size: .92em; color: var(--bone); backgroun
 
 .yard { position: relative; z-index: 1; max-width: 1180px; min-height: 420px; margin: 0 auto; padding: 0 32px; display: grid; grid-template-columns: 1fr 230px; }
 .plots { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 30px; row-gap: 40px; padding: 40px 28px 0 0; }
-.plot { position: relative; display: flex; flex-direction: column; }
+.plot { position: relative; display: flex; flex-direction: column; max-width: 100%; }
 .plot-stones { display: flex; align-items: flex-end; gap: 10px; padding: 0 6px; min-height: 156px; }
 .ground {
   height: 18px; margin-top: -2px;
@@ -235,6 +250,7 @@ code { font-family: var(--mono); font-size: .92em; color: var(--bone); backgroun
   position: fixed; left: 50%; bottom: 28px; z-index: 11; transform: translate(-50%, 20px); opacity: 0;
   background: #222a46; border: 1px solid #9db59a55; color: var(--bone); padding: 12px 18px; border-radius: 999px;
   transition: opacity .3s, transform .3s; font-size: 14px; box-shadow: 0 10px 30px #0006;
+  max-width: calc(100vw - 32px); text-align: center;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .foot { max-width: 1180px; margin: 0 auto; padding: 80px 32px 40px; color: var(--mist); font-size: 13px; }
@@ -245,6 +261,7 @@ code { font-family: var(--mono); font-size: .92em; color: var(--bone); backgroun
   .controls { justify-content: flex-start; }
   .yard { grid-template-columns: 1fr; padding: 0 20px; }
   .plots { padding-right: 0; column-gap: 28px; }
+  .plot-stones { flex-wrap: wrap; row-gap: 12px; }
   .outside { border-top: 1px dashed #ffffff26; margin-top: 40px; padding: 24px 0 0; }
   .fence { display: none; }
   .moon { width: 64px; height: 64px; top: 20px; }

@@ -209,8 +209,19 @@
       .map(function (status) {
         return '<span><i style="background:' + COLOURS[status] + '"></i><b data-count="' + status + '">0</b> ' + WORDS[status].toLowerCase() + "</span>";
       })
-      .join("") +
-      '<span class="untraced">Untraced <b data-count="UNTRACED">0</b> <span id="untraced-word">requirements</span><span id="untraced-ids"></span></span>';
+      .join("");
+  }
+
+  /* The untraced count is a disclosure: a button that opens the list of IDs (Requirements 3.5 and 20.2). */
+  function buildUntraced() {
+    document.getElementById("untraced").innerHTML =
+      '<button type="button" class="disclosure" id="untraced-toggle" aria-expanded="false" aria-controls="untraced-list">Untraced: <b data-count="UNTRACED">0</b> <span id="untraced-word">requirements</span></button>' +
+      '<ul class="untraced-list" id="untraced-list" hidden></ul>';
+    document.getElementById("untraced-toggle").addEventListener("click", function (event) {
+      var open = event.currentTarget.getAttribute("aria-expanded") !== "true";
+      event.currentTarget.setAttribute("aria-expanded", String(open));
+      document.getElementById("untraced-list").hidden = !open;
+    });
   }
 
   function setCount(element, value, animate) {
@@ -236,10 +247,11 @@
     Object.keys(counts).forEach(function (status) {
       setCount(document.querySelector('[data-count="' + status + '"]'), counts[status], animate);
     });
-    var untraced = report.summary.untraced_requirements || [];
     setCount(document.querySelector('[data-count="UNTRACED"]'), report.summary.untraced, animate);
     document.getElementById("untraced-word").textContent = report.summary.untraced === 1 ? "requirement" : "requirements";
-    document.getElementById("untraced-ids").textContent = untraced.length ? " (" + untraced.join(", ") + ")" : "";
+    document.getElementById("untraced-list").innerHTML = (report.summary.untraced_requirements || []).map(function (id) {
+      return "<li>" + esc(id) + "</li>";
+    }).join("");
   }
 
   function visibleStones() {
@@ -583,6 +595,7 @@
 
   fillSelects();
   buildTally();
+  buildUntraced();
   bindControls();
   render(true);
   updateHeader(false);

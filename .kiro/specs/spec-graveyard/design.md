@@ -70,6 +70,20 @@ Each stone and wisp is a `<button>` with its status word, so no information depe
 
 A name is set in a span with `overflow-wrap: normal` and `word-break: keep-all`. The script inserts `<wbr>` only after each underscore (Requirement 18.2), so a name breaks only at an underscore.
 
+## Fixes found at scale (tasks 2.10 to 2.16)
+
+A 91-finding report over three specs showed these problems. Each fix is built as follows.
+
+- **Untraced disclosure (Requirements 3.5, 20.2).** The tally holds a button with `aria-expanded` and `aria-controls`. It opens a list whose items wrap (`overflow-wrap: anywhere`). The tally line does not use `nowrap`, so the page cannot scroll sideways.
+- **No horizontal scroll (Requirement 20.1).** The plot row of each spec wraps (`flex-wrap`), so a plot with many stones wraps inside its section and never widens the page.
+- **Spec sections (Requirement 4.1).** The yard holds one `section` per spec, in name order, headed by an `h2` with the spec name. Each section holds that spec's plots.
+- **Plot order (Requirement 4.2).** Within a section, a plot's rank is its worst status (DEAD, then HAUNTED, then ALIVE). Ties go to the highest severity, then to the numeric requirement ID, so REQ-2 comes before REQ-10.
+- **Fix command (Requirements 5.6, 20.3).** The command is a `code` element with `white-space: nowrap` and `overflow-x: auto`. It stays on one line, and a long one scrolls in its own box.
+- **Headline nouns (Requirement 19.5).** The headline counts HAUNTED and DEAD findings by noun: findings of kind requirement are "requirements", and every other kind is "interfaces". GHOST keeps "wanders".
+- **Status words (Requirement 1.1).** HAUNTED, DEAD and GHOST stones show their word in sentence case. An ALIVE stone's word is in the page but visually hidden (the `visually-hidden` class).
+- **Name height (Requirement 18.4).** A name box has a height of two lines, so stones and signs align across plots.
+- **Empty fence (Requirement 21).** With no GHOST finding, the fence column shows "No ghosts tonight.", and the yard's second column narrows.
+
 ## Motion
 
 Motion is CSS keyframes on SVG parts and on pseudo-elements. JavaScript only adds and removes classes and sets the `--offset` property.

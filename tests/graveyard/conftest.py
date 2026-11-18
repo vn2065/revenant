@@ -88,8 +88,11 @@ def edge() -> Iterator[Browser]:
 def open_page(edge: Browser, tmp_path: Path) -> Iterator[OpenPage]:
     contexts: list[BrowserContext] = []
 
-    def open_report(report: Report, reduced_motion: bool = False) -> Page:
-        context = edge.new_context(reduced_motion="reduce" if reduced_motion else "no-preference")
+    def open_report(report: Report, reduced_motion: bool = False, width: int = 1280) -> Page:
+        context = edge.new_context(
+            reduced_motion="reduce" if reduced_motion else "no-preference",
+            viewport={"width": width, "height": 800},
+        )
         contexts.append(context)
         path = tmp_path / f"graveyard_{len(contexts)}.html"
         path.write_text(render_static_page(report), encoding="utf-8")

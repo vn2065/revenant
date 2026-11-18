@@ -48,7 +48,7 @@ def test_the_headline_and_tally_come_from_the_counts(open_page, report: Report) 
     assert page.locator("#epitaph").inner_text() == "Three findings are haunted, one is dead, and one ghost wanders outside the fence."
     counts = {status: page.locator(f'[data-count="{status}"]').inner_text() for status in ("ALIVE", "HAUNTED", "DEAD", "GHOST", "UNTRACED")}
     assert counts == {"ALIVE": "4", "HAUNTED": "3", "DEAD": "1", "GHOST": "1", "UNTRACED": "1"}
-    assert "candy-ledger/REQ-6" in page.locator("#untraced-ids").inner_text()
+    assert "candy-ledger/REQ-6" in page.locator("#untraced-list").text_content()
     assert page.locator("#brand-spec").inner_text() == "watching candy-ledger"
 
 

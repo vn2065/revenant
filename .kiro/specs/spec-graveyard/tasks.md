@@ -73,6 +73,41 @@ The redesign ports `reference/graveyard-prototype.html` and replaces the first v
   - Browser tests, with reduced motion emulated: no animation runs; counts change at once; the status words are still shown.
   - _Requirements: 7.1 to 7.3_
 
+- [ ] 2.10 Untraced disclosure and no horizontal scroll
+  - The tally reads "Untraced: N requirements". The number is a button with `aria-expanded` and `aria-controls`, which opens and closes the list of IDs. The list wraps inside its box. The plot row of each spec wraps, so no plot widens the page. The toast stays within the viewport.
+  - Browser tests on a report with 25 untraced IDs: the label and the count; `aria-expanded` changes with a click and the list shows; the page has no horizontal scroll at 1280 px and at 390 px; the IDs wrap.
+  - _Requirements: 3.3 to 3.5, 20.1, 20.2_
+
+- [ ] 2.11 Spec sections and problems first
+  - One `section` per spec, in name order, headed by an `h2` with the spec name, including for single-spec reports. Inside a section, plots sort by worst status (DEAD, HAUNTED, ALIVE), then highest severity, then numeric requirement ID. Stones inside a plot keep HAUNTED and DEAD before ALIVE.
+  - Browser tests on a report with two specs that both have REQ-1: two sections, headed by their names in order, each holding its own REQ-1 plot; the plot order of one section follows status, then severity, then numeric ID (REQ-2 before REQ-10).
+  - _Requirements: 4.1, 4.2_
+
+- [ ] 2.12 Fix command never breaks a token
+  - The fix command sits on one line (`nowrap`). A command wider than the drawer scrolls inside its own box.
+  - Browser tests at 1280 px and at 390 px: the `--apply` flag and the finding ID stay on the command's single line (the box is one line high); the page does not scroll horizontally.
+  - _Requirements: 5.6, 20.3_
+
+- [ ] 2.13 Headline nouns
+  - The headline names interfaces for HAUNTED and DEAD findings of kinds function, method, class and model, and requirements for requirement-level ones. Numbers and verbs agree: "Seven interfaces are dead.", "One requirement is haunted."
+  - Tests: the headline function for each noun and count; the browser headline on the sample report.
+  - _Requirements: 19.1, 19.5_
+
+- [ ] 2.14 Sentence-case status words
+  - HAUNTED, DEAD and GHOST stones show their status word in sentence case. An ALIVE stone keeps the word as visually hidden text.
+  - Browser tests: each non-ALIVE word has its sentence-case text and is visible; each ALIVE word is in the page, not visible, and the stone still has its label.
+  - _Requirements: 1.1, 7.3_
+
+- [ ] 2.15 Names of two lines and aligned signs
+  - Each name box has a height of two lines. Stones and signs align across plots.
+  - Browser tests: all name boxes on the sample have the same height; the sign of each plot starts at the same height.
+  - _Requirements: 18.4_
+
+- [ ] 2.16 Empty fence
+  - With no GHOST finding the fence column shows "No ghosts tonight." and narrows. With a GHOST finding it shows the wisps.
+  - Browser tests: the text and a narrower column with no ghosts; the wisp and a wider column with one.
+  - _Requirements: 21.1, 21.2_
+
 - [ ] 2.9 Static report acceptance
   - Check that the static report offers Requirements 1 to 8, except live resurrection and live updates, on the `candy_ledger` example, on main and on `haunted`.
   - Browser test on the static report of the example, with the checks of tasks 2.3 to 2.8 (except live resurrection and live updates).

@@ -39,7 +39,7 @@ Out of scope: accounts, multi-user editing, languages other than Python, and LLM
 
 #### Acceptance Criteria
 
-1. THE Graveyard SHALL label each finding with its status word, ALIVE, HAUNTED, DEAD or GHOST, spelled exactly as the product vocabulary spells it.
+1. THE Graveyard SHALL label each finding with its status word, in sentence case: "Haunted", "Dead" or "Ghost" are visible on their stones. The word of an ALIVE stone is visually hidden, but it stays in the page for screen readers. The uppercase vocabulary terms ALIVE, HAUNTED, DEAD and GHOST remain in the report data and in the Markdown report.
 2. THE Graveyard SHALL draw an ALIVE finding as an upright stone in lichen green, with moss at its foot.
 3. WHILE a HAUNTED finding is shown, THE Graveyard SHALL move its ectoplasm up and down on a cycle of 2 s for low severity, 1 s for medium and 0.5 s for high, which is 0.5, 1 and 2 cycles per second. At the midpoint of each cycle it SHALL dip the ectoplasm's opacity to 85%, 70% and 50% for those severities.
 4. THE Graveyard SHALL draw a DEAD finding as a cracked stone in oxblood, tilted above an open grave.
@@ -68,6 +68,7 @@ Out of scope: accounts, multi-user editing, languages other than Python, and LLM
 2. WHEN one of these numbers changes, THE Graveyard SHALL animate the change from the old number to the new one over 0.4 seconds.
 3. THE Graveyard SHALL show the UNTRACED count in its own element, apart from the four status counts, labelled as a count of requirements and not as a status.
 4. THE Graveyard SHALL list the UNTRACED requirement IDs next to the UNTRACED count, as the Markdown summary does.
+5. THE Graveyard SHALL show the UNTRACED count as "Untraced: N requirements", as a button with `aria-expanded` that opens and closes the list of IDs. The list wraps inside the header (Requirement 20.2).
 
 ### Requirement 4: Grouping, filtering and search
 
@@ -75,8 +76,8 @@ Out of scope: accounts, multi-user editing, languages other than Python, and LLM
 
 #### Acceptance Criteria
 
-1. THE Graveyard SHALL draw one plot for each requirement, ordered by spec and then by requirement number, as the Markdown report orders them.
-2. WITHIN each plot, THE Graveyard SHALL list HAUNTED and DEAD stones before ALIVE stones.
+1. THE Graveyard SHALL draw a section for each spec, headed by the spec's name as a second-level heading. The section holds one plot for each requirement of that spec. A single-spec report shows its section too.
+2. WITHIN each spec section, THE Graveyard SHALL order the plots by their worst status (DEAD, then HAUNTED, then ALIVE), then by highest severity, then by numeric requirement ID, so that REQ-2 comes before REQ-10. WITHIN each plot, THE Graveyard SHALL list HAUNTED and DEAD stones before ALIVE stones.
 3. THE Graveyard SHALL show ALIVE stones by default, and SHALL offer a "Hide alive" toggle with `aria-pressed` that removes them from view.
 4. THE Graveyard SHALL let the user filter findings by status and by spec, with one select for each.
 5. WHEN the user types in the search box, THE Graveyard SHALL show only the findings whose subject, requirement IDs or file path contain the typed text, ignoring letter case.
@@ -93,6 +94,7 @@ Out of scope: accounts, multi-user editing, languages other than Python, and LLM
 3. WHEN a HAUNTED finding is selected, THE drawer SHALL show under "Bring it back" two choices, "Update code" and "Update spec". The chosen direction's diff is shown, with the notes that come with it. The choice defaults to "Update code".
 4. WHEN a DEAD or GHOST finding is selected, THE drawer SHALL show its one-line hint under "What to do" and SHALL show no diff.
 5. WHEN a code diff renames a name or removes a parameter, THE drawer SHALL show the note that comes with that diff.
+6. THE drawer SHALL show the fix command on one line, so that no token of it breaks across lines. A command wider than the drawer SHALL scroll inside its own box (Requirement 20.3).
 
 ### Requirement 6: Keyboard navigation
 
@@ -238,6 +240,7 @@ Out of scope: accounts, multi-user editing, languages other than Python, and LLM
 1. THE Graveyard SHALL show on each plot's sign the requirement ID and, when the report gives one, the title from `requirement_titles` for that requirement.
 2. THE Graveyard SHALL break a name across lines only after an underscore, and SHALL NOT break a name inside a word.
 3. THE Graveyard SHALL draw signs and names as text, so that they can be selected and read by a screen reader.
+4. THE Graveyard SHALL give every name a height of two lines, so that the stones and signs of all plots align.
 
 ### Requirement 19: Headline and tally
 
@@ -249,6 +252,26 @@ Out of scope: accounts, multi-user editing, languages other than Python, and LLM
 2. WHEN there are no HAUNTED, DEAD or GHOST findings, THE headline SHALL read "Everything is alive. Rest easy."
 3. THE headline SHALL be a pure function of the counts, so that the same counts always give the same sentence.
 4. THE headline and the tally SHALL NOT state a status count that differs from the report's summary.
+5. THE headline SHALL name interfaces for HAUNTED and DEAD findings of kind function, method, class or model, and requirements for those of kind requirement, with the number and verb that agree with them. For example: "Seven interfaces are dead."
+
+### Requirement 20: Layout at scale
+
+**User Story:** As a developer with a large spec, I want the page to fit a phone and a laptop without sideways scrolling, so that a long report stays readable.
+
+#### Acceptance Criteria
+
+1. AT a viewport width of 1280 px and of 390 px, THE Graveyard SHALL NOT scroll horizontally.
+2. THE untraced list SHALL wrap its IDs inside its own box, however many there are.
+3. THE fix command in the drawer SHALL NOT overflow the page. Where it is wider than the drawer, it SHALL scroll inside its own box.
+
+### Requirement 21: Empty fence
+
+**User Story:** As a reader of a clean project, I want the fence column to say that nothing is outside it, so that its empty space is not mistaken for a broken page.
+
+#### Acceptance Criteria
+
+1. WHEN the report has no GHOST finding, THE Graveyard SHALL show "No ghosts tonight." in the fence column, and SHALL narrow the column.
+2. WHEN the report has a GHOST finding, THE Graveyard SHALL show the wisps as Requirement 1.5 says.
 
 ## Decisions
 
