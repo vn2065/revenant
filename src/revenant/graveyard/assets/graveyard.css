@@ -149,6 +149,8 @@ code { font-family: var(--mono); font-size: .92em; color: var(--bone); backgroun
   max-width: 104px; overflow-wrap: normal; word-break: keep-all; transition: color .25s;
   height: 2.5em; line-height: 1.25; overflow: hidden; /* two lines, so stones and signs align */
 }
+.grave .name.len-long { font-size: 11px; }
+.grave .name.len-xlong { font-size: 9px; }
 .grave .status-word { margin-top: 2px; font: 600 12px/1.2 var(--sans); letter-spacing: .02em; color: var(--mist); }
 .grave:hover .name, .grave:focus-visible .name { color: var(--bone); }
 .grave .slab { fill: var(--stone); stroke: #eae4d32e; stroke-width: 1; transition: stroke .5s, filter .5s; }

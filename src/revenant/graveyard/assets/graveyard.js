@@ -54,6 +54,17 @@
     return esc(text).replace(/_/g, "_<wbr>");
   }
 
+  /* A long name with no underscore cannot break, so it takes a smaller size instead of clipping (Requirement 18.5). */
+  function nameSize(text) {
+    if (text.indexOf("_") !== -1) {
+      return "";
+    }
+    if (text.length > 20) {
+      return " len-xlong";
+    }
+    return text.length > 14 ? " len-long" : "";
+  }
+
   function requirementParts(id) {
     return id.replace("REQ-", "").split(".").map(Number);
   }
@@ -118,7 +129,18 @@
     plotsOf(list).forEach(function (plot) {
       bySpec[plot.spec] = (bySpec[plot.spec] || []).concat([plot]);
     });
-    return Object.keys(bySpec).sort().map(function (spec, index) {
+    /* Sections sort problems first: by their worst plot, then the highest severity among their plots, then by name. */
+    function sectionRank(spec) {
+      return {
+        worst: Math.min.apply(null, bySpec[spec].map(function (plot) { return plot.worst; })),
+        severity: Math.min.apply(null, bySpec[spec].map(function (plot) { return plot.severity; }))
+      };
+    }
+    return Object.keys(bySpec).sort(function (first, second) {
+      var a = sectionRank(first);
+      var b = sectionRank(second);
+      return a.worst - b.worst || a.severity - b.severity || (first < second ? -1 : first > second ? 1 : 0);
+    }).map(function (spec, index) {
       var plotList = bySpec[spec].sort(problemsFirst);
       return (
         '<section class="spec" aria-labelledby="spec-heading-' + index + '">' +
@@ -166,7 +188,7 @@
       (finding.status === "HAUNTED" ? '<span class="ecto" aria-hidden="true"></span>' : "") +
       stoneSVG(finding) +
       (finding.status === "DEAD" ? '<span class="pit" aria-hidden="true"></span>' : "") +
-      '<span class="name">' + nameHTML(finding.subject) + "</span>" +
+      '<span class="name' + nameSize(finding.subject) + '">' + nameHTML(finding.subject) + "</span>" +
       '<span class="status-word' + (finding.status === "ALIVE" ? " visually-hidden" : "") + '">' + WORDS[finding.status] + "</span></button>"
     );
   }
@@ -210,12 +232,16 @@
       }
     });
     var clauses = [];
+    var stated = null;
     ["HAUNTED", "DEAD"].forEach(function (status) {
       ["interface", "requirement"].forEach(function (noun) {
         var count = groups[status + "|" + noun] || 0;
         if (count) {
+          var verb = count === 1 ? " is " : " are ";
           var plural = count === 1 ? noun : noun + "s";
-          clauses.push(word(count) + " " + plural + (count === 1 ? " is " : " are ") + status.toLowerCase());
+          /* the noun is stated once: a later clause with the same noun drops it (Requirement 19.5) */
+          clauses.push(stated === noun ? word(count) + verb + status.toLowerCase() : word(count) + " " + plural + verb + status.toLowerCase());
+          stated = noun;
         }
       });
     });

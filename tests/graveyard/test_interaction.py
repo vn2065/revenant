@@ -1,4 +1,4 @@
-"""Browser checks of the graveyard's layout and behaviour (spec-graveyard Requirements 2 to 7, 8.4, 10.1 and 18).
+﻿"""Browser checks of the graveyard's layout and behaviour (spec-graveyard Requirements 2 to 7, 8.4, 10.1 and 18).
 
 Each test opens the page in the installed Microsoft Edge. The live test stubs the fix endpoint with
 Playwright routes, so no server runs.
@@ -45,7 +45,7 @@ def test_each_sign_shows_its_requirement_and_its_title(open_page, report: Report
 def test_the_headline_and_tally_come_from_the_counts(open_page, report: Report) -> None:  # type: ignore[no-untyped-def]
     page = open_page(report)
 
-    assert page.locator("#epitaph").inner_text() == "Three interfaces are haunted, one interface is dead, and one ghost wanders outside the fence."
+    assert page.locator("#epitaph").inner_text() == "Three interfaces are haunted, one is dead, and one ghost wanders outside the fence."
     counts = {status: page.locator(f'[data-count="{status}"]').inner_text() for status in ("ALIVE", "HAUNTED", "DEAD", "GHOST", "UNTRACED")}
     assert counts == {"ALIVE": "4", "HAUNTED": "3", "DEAD": "1", "GHOST": "1", "UNTRACED": "1"}
     assert "candy-ledger/REQ-6" in page.locator("#untraced-list").text_content()
@@ -226,7 +226,7 @@ def test_live_resurrect_posts_the_fix_with_the_token_and_shows_the_rescanned_sto
         page.wait_for_selector(f'[data-id="{EAT_HIGH}"].status-alive')
 
         assert calls == [{"token": "token-1", "body": {"finding_id": EAT_HIGH, "direction": "code", "version": "v1"}}]
-        assert page.locator("#epitaph").inner_text() == "Two interfaces are haunted, one interface is dead, and one ghost wanders outside the fence."
+        assert page.locator("#epitaph").inner_text() == "Two interfaces are haunted, one is dead, and one ghost wanders outside the fence."
         assert page.locator("#drawer").get_attribute("class") == "drawer"
     finally:
         context.close()
@@ -246,3 +246,4 @@ def test_live_resurrect_on_a_changed_file_asks_the_reader_to_refresh(edge, repor
         assert page.locator(f'[data-id="{EAT_HIGH}"]').get_attribute("class") == "grave status-haunted sev-high"
     finally:
         context.close()
+

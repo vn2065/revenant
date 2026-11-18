@@ -76,7 +76,7 @@ Out of scope: accounts, multi-user editing, languages other than Python, and LLM
 
 #### Acceptance Criteria
 
-1. THE Graveyard SHALL draw a section for each spec, headed by the spec's name as a second-level heading. The section holds one plot for each requirement of that spec. A single-spec report shows its section too.
+1. THE Graveyard SHALL draw a section for each spec, headed by the spec's name as a second-level heading. The section holds one plot for each requirement of that spec. A single-spec report shows its section too. The sections SHALL sort problems first, by the worst status of their plots (DEAD, then HAUNTED, then ALIVE), then by the highest severity, then by spec name.
 2. WITHIN each spec section, THE Graveyard SHALL order the plots by their worst status (DEAD, then HAUNTED, then ALIVE), then by highest severity, then by numeric requirement ID, so that REQ-2 comes before REQ-10. WITHIN each plot, THE Graveyard SHALL list HAUNTED and DEAD stones before ALIVE stones.
 3. THE Graveyard SHALL show ALIVE stones by default, and SHALL offer a "Hide alive" toggle with `aria-pressed` that removes them from view.
 4. THE Graveyard SHALL let the user filter findings by status and by spec, with one select for each.
@@ -241,6 +241,7 @@ Out of scope: accounts, multi-user editing, languages other than Python, and LLM
 2. THE Graveyard SHALL break a name across lines only after an underscore, and SHALL NOT break a name inside a word.
 3. THE Graveyard SHALL draw signs and names as text, so that they can be selected and read by a screen reader.
 4. THE Graveyard SHALL give every name a height of two lines, so that the stones and signs of all plots align.
+5. A name longer than about 14 characters with no underscore SHALL render at a smaller font size, so that it fits its column without clipping.
 
 ### Requirement 19: Headline and tally
 
@@ -252,7 +253,7 @@ Out of scope: accounts, multi-user editing, languages other than Python, and LLM
 2. WHEN there are no HAUNTED, DEAD or GHOST findings, THE headline SHALL read "Everything is alive. Rest easy."
 3. THE headline SHALL be a pure function of the counts, so that the same counts always give the same sentence.
 4. THE headline and the tally SHALL NOT state a status count that differs from the report's summary.
-5. THE headline SHALL name interfaces for HAUNTED and DEAD findings of kind function, method, class or model, and requirements for those of kind requirement, with the number and verb that agree with them. For example: "Seven interfaces are dead."
+5. THE headline SHALL name interfaces for HAUNTED and DEAD findings of kind function, method, class or model, and requirements for those of kind requirement, with the number and verb that agree with them. The noun is stated once: a later clause with the same noun drops it. For example: "Seven interfaces are dead." and "Two interfaces are haunted, one is dead, and one ghost wanders outside the fence."
 
 ### Requirement 20: Layout at scale
 

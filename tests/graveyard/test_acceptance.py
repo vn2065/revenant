@@ -1,4 +1,4 @@
-"""Acceptance of the static report on the candy_ledger example (spec-graveyard task 2.9, Requirement 8.5).
+﻿"""Acceptance of the static report on the candy_ledger example (spec-graveyard task 2.9, Requirement 8.5).
 
 The checks of tasks 2.3 to 2.8 run on the report of the example, on main and on haunted. Fixing and
 live updates are left out, as Requirement 8.5 says.
@@ -57,7 +57,7 @@ def test_haunted_shows_the_seeded_findings_with_copy_actions_and_no_apply_button
     page = open_page(report, width=390)
 
     assert page.locator("#epitaph").inner_text() == (
-        "Two interfaces are haunted, one interface is dead, and one ghost wanders outside the fence."
+        "Two interfaces are haunted, one is dead, and one ghost wanders outside the fence."
     )
     assert page.locator(".status-haunted").count() == 2
     assert page.locator(".status-dead").count() == 1
@@ -86,3 +86,4 @@ def test_haunted_drawer_and_stones_keep_their_keyboard_and_motion_checks(open_pa
     page.keyboard.press("/")
     assert page.evaluate("() => document.activeElement.id") == "search"
     assert page.evaluate("() => document.getAnimations().length") > 0
+

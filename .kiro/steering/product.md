@@ -40,6 +40,8 @@ Use these terms consistently in the UI, logs and docs. Do not swap in synonyms s
 
 UNTRACED is a count in the report summary, not a status. It counts the requirements that have no interface declarations and no spec tag naming them or their acceptance criteria, and the summary lists their IDs. UNTRACED never causes a failing exit code.
 
+The UI shows status words in sentence case; reports and logs use the uppercase terms.
+
 ## Users
 
 Developers using Kiro spec-driven development on real codebases.

@@ -6,7 +6,7 @@ phone width (390 px). The page must never scroll sideways at either width.
 
 import pytest
 
-from revenant.models import Report, Status
+from revenant.models import Finding, FindingKind, Report, Severity, Status
 
 pytestmark = pytest.mark.browser
 
@@ -41,6 +41,24 @@ def test_the_fence_says_no_ghosts_tonight_and_narrows_when_there_are_none(open_p
     assert with_ghost.locator(".outside .wisp").count() == 1
     assert with_ghost.locator(".outside .empty-fence").count() == 0
     assert empty_width < with_ghost.locator(".outside").bounding_box()["width"]
+
+
+def test_a_long_name_without_an_underscore_shrinks_and_is_not_clipped(open_page, report: Report) -> None:  # type: ignore[no-untyped-def]
+    long_name = Finding(
+        id="candy-ledger/REQ-1.1/reconcilecandyinventory",
+        status=Status.ALIVE,
+        severity=Severity.NONE,
+        spec="candy-ledger",
+        requirement_ids=("REQ-1.1",),
+        subject="reconcilecandyinventory",
+        kind=FindingKind.FUNCTION,
+    )
+    page = open_page(report.model_copy(update={"findings": report.findings + (long_name,)}))
+
+    name = page.locator('[data-id="candy-ledger/REQ-1.1/reconcilecandyinventory"] .name')
+    font_size = name.evaluate("name => parseFloat(getComputedStyle(name).fontSize)")
+    assert font_size < 13
+    assert name.evaluate("name => name.scrollWidth <= name.clientWidth") is True
 
 
 def test_every_stone_name_is_two_lines_high_and_the_signs_align_across_plots(open_page, report: Report) -> None:  # type: ignore[no-untyped-def]

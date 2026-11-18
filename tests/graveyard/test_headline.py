@@ -51,6 +51,15 @@ CASES = [
         id="class-and-model-are-interfaces",
     ),
     pytest.param(
+        lambda: report_of(
+            item(1, Status.HAUNTED, FindingKind.FUNCTION),
+            item(2, Status.HAUNTED, FindingKind.FUNCTION),
+            item(3, Status.DEAD, FindingKind.FUNCTION),
+        ),
+        "Two interfaces are haunted and one is dead.",
+        id="repeated-noun-is-dropped",
+    ),
+    pytest.param(
         lambda: report_of(item(1, Status.GHOST, FindingKind.FUNCTION)),
         "One ghost wanders outside the fence.",
         id="one-ghost",

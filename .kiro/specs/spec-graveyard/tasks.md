@@ -145,6 +145,21 @@ The redesign ports `reference/graveyard-prototype.html` and replaces the first v
   - Browser test on a temporary copy of the haunted example: press "Resurrect" on one HAUNTED finding and measure the time until the ALIVE stone's resurrection animation ends. The time must be under 3 s.
   - _Requirements: 2.1, 15.2_
 
+- [x] 3.7 Headline drops the repeated noun
+  - "Two interfaces are haunted, one is dead, and one ghost wanders outside the fence." A later clause with the same noun drops it. A different noun is stated again ("two requirements are haunted and one interface is dead").
+  - Browser tests: the sample and the headline cases of `test_headline.py` read as above.
+  - _Requirements: 19.5_
+
+- [x] 3.8 Long names shrink instead of clipping
+  - A name longer than about 14 characters with no underscore gets a smaller font, from 11 px, and a longer one from 9 px. The name box does not clip it.
+  - Browser test: a 23-character name with no underscore has a font size below 13 px and does not overflow its box.
+  - _Requirements: 18.5_
+
+- [x] 3.9 Spec sections sort problems first
+  - The spec sections sort by the worst status of their plots (DEAD, HAUNTED, ALIVE), then by the highest severity, then by spec name.
+  - Browser test: a spec with an ALIVE plot only sorts after a spec with a DEAD plot.
+  - _Requirements: 4.1_
+
 - [ ] 4. Delivery
 
 - [ ] 4.1 Extras and dependency lines
@@ -170,6 +185,7 @@ The redesign ports `reference/graveyard-prototype.html` and replaces the first v
 - [ ] 4.5 Demo checkpoint
   - On the `haunted` branch (available after `drift-detector-core` task 6.2): `revenant graveyard examples/candy_ledger`, press "Resurrect" on one HAUNTED finding, and watch it turn ALIVE in under 3 s. Record the measured time in the progress notes.
   - _Requirements: 15.1, 15.2_
+
 
 
 
