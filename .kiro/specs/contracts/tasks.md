@@ -17,6 +17,6 @@ Built after the Kiro credits ran out, following the same steering docs and conve
   - Browser tests.
   - _Requirements: 7_
 
-- [ ] 4. Example
+- [x] 4. Example
   - `@ensures("candy-ledger/REQ-3.1", ...)` on `eat_candy` (main and haunted), and a test that breaks the guarantee in a copy and sees the violation by name.
   - _Requirements: 8_

@@ -3,7 +3,7 @@
 from fastapi import FastAPI, HTTPException
 
 from candy_ledger.models import CandyItem, StockSummary
-from revenant.runtime import implements
+from revenant.runtime import ensures, implements
 
 app = FastAPI(title="Candy Ledger")
 LEDGER: dict[str, CandyItem] = {}
@@ -37,6 +37,7 @@ def get_candy(name: str) -> CandyItem:
 # spec: candy-ledger/REQ-5
 @app.post("/candies/{name}/eat")
 @implements("candy-ledger/REQ-3.1")
+@ensures("candy-ledger/REQ-3.1", lambda result, **_: result.count >= 0)
 def eat_candy(name: str, amount: int = 1) -> CandyItem:
     if amount < 1:
         raise HTTPException(status_code=422, detail="amount must be at least 1.")
