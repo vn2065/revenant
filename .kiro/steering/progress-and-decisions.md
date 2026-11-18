@@ -290,6 +290,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 ## Process notes for this machine
 
+- Windows PowerShell 5.1 `Set-Content -Encoding UTF8` writes a byte-order mark. That broke `pyproject.toml` (TOML rejects the mark) and added marks to several Markdown files. Edit files with the edit tool, or write without a mark (`[IO.File]::WriteAllBytes`). Check the first bytes after any scripted rewrite.
+
 - Windows and PowerShell. The venv Python is `.\.venv\Scripts\python.exe`, and the CLI is `.\.venv\Scripts\revenant.exe`.
 - Multi-line here-strings in `execute_pwsh` did not run reliably. Write temporary files with the file tool under `%TEMP%`, or pass commit message paragraphs as separate `-m` arguments.
 - Long foreground commands can be interrupted. For pytest, start the process with `Start-Process`, redirect its output to `$env:TEMP\revenant_pytest_out.txt`, wait for it to exit, then read that file.
