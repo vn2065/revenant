@@ -131,7 +131,7 @@ The redesign ports `reference/graveyard-prototype.html` and replaces the first v
   - Tests: a successful HAUNTED fix changes the file and returns ALIVE in the same response; a stale version gives 409 and changes nothing; a finding that is not HAUNTED gives 400; an unknown finding gives 400; a `path` field in the body is ignored.
   - _Requirements: 10.1, 10.4 to 10.7_
 
-- [ ] 3.4 The `serve` function and the `graveyard` command
+- [x] 3.4 The `serve` function and the `graveyard` command
   - `serve` checks the port with a bind to `127.0.0.1` first, prints the page address on standard error, and starts uvicorn on `127.0.0.1` only. A busy port prints the conflict and exits 2. The `graveyard [PATH] --port 8666` command imports the server only when it runs; without the extra it prints the install command and exits 2.
   - Tests: uvicorn is monkeypatched to receive `host="127.0.0.1"` and the port; a busy port exits 2 and names the port; with the server module made unimportable, the command prints the install command and exits 2.
   - _Requirements: 9.1 to 9.3, 9.5, 14.2, 14.3_

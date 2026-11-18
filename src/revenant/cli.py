@@ -1,7 +1,9 @@
 """Command-line interface for Revenant.
 
 `scan` is implemented here (Requirements 13.1 to 13.8). `fix` prints a proposal for one HAUNTED
-finding, in either direction, and writes it with `--apply` (Requirements 12.1 to 12.5).
+finding, in either direction, and writes it with `--apply` (Requirements 12.1 to 12.5). `graveyard`
+serves the live page; it imports the server only when it runs, so the core needs no web stack
+(spec-graveyard Requirements 9 and 14).
 Exit codes: 0 when no failing finding exists, 1 when one does, and 2 for a tool error.
 """
 
@@ -94,6 +96,22 @@ def fix(
     except ApplyError as error:
         _refuse(str(error))
     typer.echo(plan.proposal.target_file)
+
+
+@app.command()
+def graveyard(
+    path: Annotated[Path, typer.Argument(help="The project to watch. Defaults to the current folder.")] = Path("."),
+    port: Annotated[int, typer.Option("--port", help="The port on 127.0.0.1 to serve the live graveyard on.")] = 8666,
+) -> None:
+    """Serve the live graveyard on 127.0.0.1. It follows your edits, and Resurrect applies a fix."""
+    try:
+        from revenant.graveyard.server import PortInUseError, serve
+    except ImportError:
+        _refuse('the live graveyard needs the graveyard extra. Install it with: pip install "revenant[graveyard]"')
+    try:
+        serve(path, port)
+    except PortInUseError as error:
+        _refuse(str(error))
 
 
 def _parse_direction(text: str) -> Direction:

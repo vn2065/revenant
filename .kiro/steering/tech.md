@@ -76,5 +76,6 @@ Keep dependencies minimal. Every new dependency needs a one-line justification i
 - `hypothesis` (dev): property-based tests, required for the parsers.
 - `httpx2` (dev): the client that Starlette's `TestClient` uses. Starlette warns about plain `httpx` and expects `httpx2`, so the live server's routes can be tested in-process.
 - `playwright` (dev): drives the installed Microsoft Edge (`channel="msedge"`) for the graveyard browser tests (`pytest -m browser`). The `revenant` package does not depend on it.
-- `fastapi` (demo and dev only): runs the `examples/candy_ledger` sample app, and lets a test check that `@implements` leaves its endpoints intact. The `revenant` package does not depend on it.
+- `fastapi` (`graveyard` extra, and dev): serves the live graveyard (`revenant graveyard`), runs the `examples/candy_ledger` sample app, and lets a test check that `@implements` leaves its endpoints intact. The core `revenant` package does not depend on it.
+- `uvicorn` (`graveyard` extra, and dev): runs the live graveyard's server on 127.0.0.1. Imported only when `revenant graveyard` runs.
 
