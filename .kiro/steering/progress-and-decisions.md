@@ -309,7 +309,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 ## Next
 
 1. The `haunted` branch must be rebased onto main whenever main gets new commits, so that it still differs only in `examples/candy_ledger/`.
-2. Section 3 of spec-graveyard (the live server, tasks 3.1 to 3.6), not started. Then delivery (4.1 to 4.5). Rebase `haunted` after each main commit.
+2. Section 3 of spec-graveyard: tasks 3.1, 3.2 and 3.7 to 3.9 are done. Left: 3.3 (fix endpoint, which also adds `messages` to the response), 3.4 (`serve` and the `graveyard` command, which needs the `graveyard` extra with uvicorn and its tech.md line), 3.5 (live polling in the page), 3.6 (resurrection timing on a copy of haunted). Then the `contracts` spec (its requirements wait for the user's answers), then delivery (4.1 to 4.5). Rebase `haunted` after each main commit.
 5. A minimal "contracts" spec, Nov 23 to 24.
 6. The Kiro Crew App is deferred unless time remains.
 7. At the next session start, save a `.py` file and check that the save hook shows the summary. If it does not, switch the hook to an agent action.
