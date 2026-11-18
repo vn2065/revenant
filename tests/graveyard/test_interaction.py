@@ -27,7 +27,7 @@ def test_plots_follow_spec_and_requirement_order_and_put_problems_first(open_pag
     page = open_page(report)
 
     plots = page.locator(".plot").evaluate_all("elements => elements.map(element => element.dataset.plot)")
-    assert plots == [f"candy-ledger/REQ-{number}" for number in (1, 2, 3, 4, 5)]
+    assert plots == ["candy-ledger/REQ-4", "candy-ledger/REQ-3", "candy-ledger/REQ-1", "candy-ledger/REQ-2", "candy-ledger/REQ-5"]
     high_medium_low = page.locator('.plot[data-plot="candy-ledger/REQ-3"] .grave').evaluate_all("elements => elements.map(element => element.dataset.id)")
     assert high_medium_low == [EAT_HIGH, "candy-ledger/REQ-3.1/eat_medium", "candy-ledger/REQ-3.1/eat_low"]
     dead_then_alive = page.locator('.plot[data-plot="candy-ledger/REQ-4"] .grave').evaluate_all("elements => elements.map(element => element.dataset.id)")

@@ -95,16 +95,37 @@
       }
       plots[key].items.push(finding);
     });
-    return Object.keys(plots)
-      .map(function (key) {
-        return plots[key];
-      })
-      .sort(function (first, second) {
-        if (first.spec !== second.spec) {
-          return first.spec < second.spec ? -1 : 1;
-        }
-        return first.number - second.number;
-      });
+    return Object.keys(plots).map(function (key) {
+      var plot = plots[key];
+      plot.worst = Math.min.apply(null, plot.items.map(function (finding) {
+        return RANK[finding.status];
+      }));
+      plot.severity = Math.min.apply(null, plot.items.map(function (finding) {
+        return SEVERITY[finding.severity];
+      }));
+      return plot;
+    });
+  }
+
+  /* Problems first: the worst status, then the highest severity, then the numeric requirement ID (Requirement 4.2). */
+  function problemsFirst(first, second) {
+    return first.worst - second.worst || first.severity - second.severity || first.number - second.number;
+  }
+
+  /* One section per spec, headed by its name, in name order (Requirement 4.1). */
+  function sectionsHTML(list) {
+    var bySpec = {};
+    plotsOf(list).forEach(function (plot) {
+      bySpec[plot.spec] = (bySpec[plot.spec] || []).concat([plot]);
+    });
+    return Object.keys(bySpec).sort().map(function (spec, index) {
+      var plotList = bySpec[spec].sort(problemsFirst);
+      return (
+        '<section class="spec" aria-labelledby="spec-heading-' + index + '">' +
+        '<h2 class="spec-name" id="spec-heading-' + index + '">' + esc(spec) + "</h2>" +
+        '<div class="spec-plots">' + plotList.map(plotHTML).join("") + "</div></section>"
+      );
+    }).join("");
   }
 
   function orderWithin(list) {
@@ -297,7 +318,7 @@
 
   function render(entrance) {
     var plots = document.getElementById("plots");
-    plots.innerHTML = plotsOf(items()).map(plotHTML).join("");
+    plots.innerHTML = sectionsHTML(items());
     document.getElementById("wisps").innerHTML = items()
       .filter(function (finding) {
         return finding.status === "GHOST";
@@ -514,14 +535,13 @@
     }, 3200);
   }
 
-  function moveSelection(step) {
+  /* Move from the stone that has focus, so the arrow keys follow the reader's position. */
+  function moveSelection(from, step) {
     var stones = visibleStones();
     if (stones.length === 0) {
       return;
     }
-    var index = stones.findIndex(function (element) {
-      return element.dataset.id === state.selected;
-    });
+    var index = stones.indexOf(from);
     var next = stones[(Math.max(index, 0) + step + stones.length) % stones.length];
     state.selected = next.dataset.id;
     rovingFocus();
@@ -539,7 +559,7 @@
     yard.addEventListener("keydown", function (event) {
       if (event.target.classList && event.target.classList.contains("grave") && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
         event.preventDefault();
-        moveSelection(event.key === "ArrowDown" ? 1 : -1);
+        moveSelection(event.target, event.key === "ArrowDown" ? 1 : -1);
       }
     });
     document.addEventListener("keydown", function (event) {

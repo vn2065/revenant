@@ -109,7 +109,10 @@ code { font-family: var(--mono); font-size: .92em; color: var(--bone); backgroun
 @keyframes drift { from { transform: translateX(-6%); } to { transform: translateX(6%); } }
 
 .yard { position: relative; z-index: 1; max-width: 1180px; min-height: 420px; margin: 0 auto; padding: 0 32px; display: grid; grid-template-columns: 1fr 230px; }
-.plots { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 30px; row-gap: 40px; padding: 40px 28px 0 0; }
+.plots { display: block; padding: 40px 28px 0 0; }
+.spec { margin-bottom: 44px; }
+.spec-name { font: 400 22px/1.2 var(--serif); color: var(--mist); margin: 0 0 18px; }
+.spec-plots { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 30px; row-gap: 40px; }
 .plot { position: relative; display: flex; flex-direction: column; max-width: 100%; }
 .plot-stones { display: flex; align-items: flex-end; gap: 10px; padding: 0 6px; min-height: 156px; }
 .ground {
