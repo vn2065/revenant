@@ -120,7 +120,7 @@ The redesign ports `reference/graveyard-prototype.html` and replaces the first v
   - Tests with `TestClient`: a bad Host gives 403 on every route; a foreign Origin gives 403; a missing or wrong token gives 403; the page's findings equal a `scan_project` call on the same files.
   - _Requirements: 9.4, 9.6, 10.2, 10.3_
 
-- [ ] 3.2 Layout stamp and content version
+- [x] 3.2 Layout stamp and content version
   - `graveyard/versions.py`: `layout_stamp` hashes the sorted relative paths, sizes and modification times of the files the scan reads; `content_version` hashes the paths and the content.
   - Tests: the stamp changes when a file's modification time changes and not otherwise; the content version changes when content changes and not for a touch alone; both ignore absolute paths.
   - _Requirements: 10.4, 11.3, 11.4_
@@ -185,6 +185,7 @@ The redesign ports `reference/graveyard-prototype.html` and replaces the first v
 - [ ] 4.5 Demo checkpoint
   - On the `haunted` branch (available after `drift-detector-core` task 6.2): `revenant graveyard examples/candy_ledger`, press "Resurrect" on one HAUNTED finding, and watch it turn ALIVE in under 3 s. Record the measured time in the progress notes.
   - _Requirements: 15.1, 15.2_
+
 
 
 
