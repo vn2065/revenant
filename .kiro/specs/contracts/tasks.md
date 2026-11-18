@@ -12,7 +12,7 @@ Built after the Kiro credits ran out, following the same steering docs and conve
   - Tests: tags, engine order, GHOST for unknown IDs, JSON field.
   - _Requirements: 6; drift-detector-core 22_
 
-- [ ] 3. Graveyard
+- [x] 3. Graveyard
   - Seal on enforced signs, "N enforced" in the tally, contracts listed in the drawer.
   - Browser tests.
   - _Requirements: 7_

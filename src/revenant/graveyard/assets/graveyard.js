@@ -214,7 +214,9 @@
       '<div class="plot" data-plot="' + esc(plot.key) + '">' +
       '<div class="plot-stones">' + stones + "</div>" +
       '<div class="ground" aria-hidden="true"></div>' +
-      '<div class="sign"><b>REQ-' + plot.number + "</b>" + (title ? "<span>" + esc(title) + "</span>" : "") + "</div></div>"
+      '<div class="sign"><b>REQ-' + plot.number + "</b>" + (title ? "<span>" + esc(title) + "</span>" : "") +
+      (isEnforced(plot.key) ? '<em class="seal"><i class="seal-ring" aria-hidden="true"></i>Enforced</em>' : "") +
+      "</div></div>"
     );
   }
 
@@ -276,11 +278,43 @@
   /* The tally numbers are built once, so that their changes can be tweened. */
   function buildTally() {
     var line = document.getElementById("tally");
-    line.innerHTML = ["ALIVE", "HAUNTED", "DEAD", "GHOST"]
-      .map(function (status) {
-        return '<span><i style="background:' + COLOURS[status] + '"></i><b data-count="' + status + '">0</b> ' + WORDS[status].toLowerCase() + "</span>";
-      })
-      .join("");
+    line.innerHTML =
+      ["ALIVE", "HAUNTED", "DEAD", "GHOST"]
+        .map(function (status) {
+          return '<span><i style="background:' + COLOURS[status] + '"></i><b data-count="' + status + '">0</b> ' + WORDS[status].toLowerCase() + "</span>";
+        })
+        .join("") +
+      '<span class="enforced-tally" id="enforced-tally" hidden><i class="seal-ring" aria-hidden="true"></i><b data-count="ENFORCED">0</b> enforced</span>';
+  }
+
+  /* Contracts (contracts Requirement 7): the criteria that a runtime contract enforces. */
+  function enforced() {
+    return report.enforced || [];
+  }
+
+  function enforcedCriteria() {
+    var ids = [];
+    enforced().forEach(function (item) {
+      if (ids.indexOf(item.requirement_id) === -1) {
+        ids.push(item.requirement_id);
+      }
+    });
+    return ids;
+  }
+
+  function isEnforced(plotKey) {
+    return enforced().some(function (item) {
+      return item.requirement_id === plotKey || item.requirement_id.indexOf(plotKey + ".") === 0;
+    });
+  }
+
+  function contractsOf(finding) {
+    if (!finding.code_location) {
+      return [];
+    }
+    return enforced().filter(function (item) {
+      return item.subject === finding.subject && item.location.file === finding.code_location.file;
+    });
   }
 
   /* The untraced count is a disclosure: a button that opens the list of IDs (Requirements 3.5 and 20.2). */
@@ -319,6 +353,9 @@
       setCount(document.querySelector('[data-count="' + status + '"]'), counts[status], animate);
     });
     setCount(document.querySelector('[data-count="UNTRACED"]'), report.summary.untraced, animate);
+    var enforcedCount = enforcedCriteria().length;
+    document.getElementById("enforced-tally").hidden = enforcedCount === 0;
+    setCount(document.querySelector('[data-count="ENFORCED"]'), enforcedCount, animate);
     document.getElementById("untraced-word").textContent = report.summary.untraced === 1 ? "requirement" : "requirements";
     document.getElementById("untraced-list").innerHTML = (report.summary.untraced_requirements || []).map(function (id) {
       return "<li>" + esc(id) + "</li>";
@@ -428,6 +465,12 @@
       body += "<span>Code</span><code>" + esc(finding.code_location.file) + ":" + finding.code_location.line + "</code>";
     }
     body += "</div>";
+    var contracts = contractsOf(finding);
+    if (contracts.length) {
+      body += '<h3>Contracts</h3><ul class="contracts">' + contracts.map(function (item) {
+        return "<li>" + (item.kind === "requires" ? "Precondition" : "Postcondition") + " enforces <code>" + esc(item.requirement_id) + "</code></li>";
+      }).join("") + "</ul>";
+    }
     if (finding.status === "HAUNTED" && finding.fixes.length) {
       body +=
         "<h3>Bring it back</h3>" +
