@@ -141,7 +141,7 @@ The redesign ports `reference/graveyard-prototype.html` and replaces the first v
   - Browser tests: polling stops while the tab is hidden (visibility emulated); Resurrect turns the stone ALIVE; a 409 shows the refresh message; errors replace the findings.
   - _Requirements: 10.1, 11.1, 11.2, 11.5, 11.6_
 
-- [ ] 3.6 Resurrection timing on the live page
+- [x] 3.6 Resurrection timing on the live page
   - Browser test on a temporary copy of the haunted example: press "Resurrect" on one HAUNTED finding and measure the time until the ALIVE stone's resurrection animation ends. The time must be under 3 s.
   - _Requirements: 2.1, 15.2_
 
