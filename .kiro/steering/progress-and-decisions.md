@@ -7,6 +7,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 ## Current status
 
+- mcp-server is specified (`.kiro/specs/mcp-server`, tasks 1 to 8): `revenant mcp` serves `revenant_scan` and `revenant_fix` over stdio, from the optional `mcp` extra. Its code is not written yet; the log row shows which commit adds what.
 - Slice 1 is done (tasks 1.1 to 1.14). Task 2, the save hook, is done. Its trigger is not yet verified (see Next).
 - Slice 2 is done (tasks 3.1 to 3.12), a day ahead of its Nov 16 target. The Slice 2 spec update is committed as 6024ac0, and its amendment (Requirement 19, wording changes) as 11764b0. Its one mutation run (10 faults on the trailing-comment logic) is recorded in the 3.12 log row.
 - Slice 3 is done (tasks 4.1 to 4.7). Its demo ran on a temporary copy of candy_ledger, and its mutation run over `code_scanner/` and `fixes/` caught all 12 faults.
@@ -23,6 +24,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 | Commit | Task | Result |
 | --- | --- | --- |
+| pending | Spec | mcp-server: requirements (7), design with an Interfaces section, and tasks 1 to 8 (`.kiro/specs/mcp-server`). Six declarations (`run_stdio`, `build_server`, `mcp_command`, `revenant_scan`, `revenant_fix`, `fix_finding`) are DEAD until tasks 2 to 6 add their code, so the repository scan shows DEAD for them in the commits before those tasks. Requirements 2, 6 and 7 are traced by tests |
 | 9eaa6f9 | contracts 4 | `eat_candy` carries `@ensures("candy-ledger/REQ-3.1", ...)`; a copy without the `max(0, ...)` guard raises ContractViolation naming the requirement and quoting its criterion. `haunted` rebased (conflict on the `eat_candy` lines resolved by keeping both the contract and the seeded default 2) |
 | 437ca99 | contracts 3 | Graveyard: Enforced seal on signs, "N enforced" in the tally, contracts listed in the drawer |
 | 1cf4a42 | contracts 2 | Scanner reads `requires`/`ensures` as tags; `CodeElement.contracts`; `Report.enforced`; ENFORCED line in Markdown (drift-detector-core Requirement 22) |
@@ -272,6 +274,17 @@ This file is the project memory. Update it in the same commit as each task: add 
 - A test fixture containing `REQ-` must not be a top-level tagged definition in a test module, because the scanner reads test files.
 - Recursive Hypothesis strategies go straight into `@given`. Drawing them through `st.data()` or `@st.composite` makes pytest hang after the tests finish on this machine (Hypothesis 6.170).
 
+### MCP server (mcp-server spec)
+
+- **The `mcp` library is pinned to 1.x** (`mcp>=1.30,<2`), in the `mcp` extra and in `dev`. Reason: `mcp` 2.x renamed `FastMCP` to `MCPServer` and changed other APIs, and the SDK advises `mcp<2` for v1 code.
+- **`revenant_fix` takes `path`** (default `.`), which the request did not list. Reason: without it a fix would act on the server's working directory, not on a project the agent named. It mirrors `revenant fix --path`.
+- **Tool results are JSON text.** `revenant_scan` returns the bytes of `render_json`. `revenant_fix` returns an object with the finding ID, direction, `applied`, target file, notes and diff.
+- **A scan error stays in the report.** A fix that is refused, or cannot be written, fails the call with its reason.
+- **Writing is opt-in twice.** `apply` defaults to false, and `.kiro/settings/mcp.json` auto-approves only `revenant_scan`.
+- **`engine.fix_finding` is the one fix path.** `revenant fix` calls it. `FixRefused.errors` carries the scan errors, so the command prints what it printed before.
+- **Standard output carries only protocol messages.** The stdio round-trip test fails if anything else reaches it.
+- **Config names this machine's venv executable by absolute path.** `revenant` is not on PATH here, and Kiro's docs say the command must be on PATH without mentioning relative paths. Another machine needs its own path, or a user-level config.
+
 ## spec-graveyard decisions (answers recorded in its requirements.md)
 
 - Task 1.1: `render_static_page`'s design block now cites only the IDs that task 1.1 implements (8.2, 8.3, 12.1, 12.3). The design put 8.1, 8.4 and 13.1 on the same block, but the CLI command (task 1.3) and the detail panel (task 2.4) carry them, so their declarations are added with those tasks. Reason: a tag must match its design block, and tagging the page with IDs it does not implement would claim work that is not done.
@@ -309,6 +322,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 - The main branch has no seeded drift. The `haunted` branch was created from main in task 6.2 and is rebased onto main after each main commit, and it differs from main only in `examples/candy_ledger/`.
 
 ## Process notes for this machine
+
+- The `.venv` lacked `uvicorn`, so two graveyard test modules failed at collection. `pip install -e ".[dev]"` restored the documented setup. Check this first if collection fails with `No module named 'uvicorn'`.
 
 - Windows PowerShell 5.1 `Set-Content -Encoding UTF8` writes a byte-order mark. That broke `pyproject.toml` (TOML rejects the mark) and added marks to several Markdown files. Edit files with the edit tool, or write without a mark (`[IO.File]::WriteAllBytes`). Check the first bytes after any scripted rewrite.
 
