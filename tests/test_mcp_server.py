@@ -1,16 +1,20 @@
 """Tests for the MCP server (mcp-server spec): packaging, tools, server and configuration."""
 
 import ast
+import asyncio
 import importlib
 import json
 import re
+import sys
 import tomllib
 from pathlib import Path
 
 import pytest
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
 
 from revenant.engine import FixRefused, scan_project
-from revenant.mcp_server import revenant_fix, revenant_scan
+from revenant.mcp_server import build_server, revenant_fix, revenant_scan
 from revenant.report.json_report import render_json
 from revenant.runtime import REQUIREMENTS_ATTRIBUTE, implements
 
@@ -145,7 +149,54 @@ def test_a_path_that_is_not_a_folder_fails_for_the_fix_too(tmp_path: Path) -> No
         revenant_fix(FIX_ID, "code", path=str(missing))
 
 
-@pytest.mark.parametrize(("name", "module_file"), [("revenant_scan", "mcp_server.py"), ("revenant_fix", "mcp_server.py")])
+def test_the_server_offers_exactly_the_two_tools() -> None:
+    tools = asyncio.run(build_server().list_tools())
+    assert sorted(tool.name for tool in tools) == ["revenant_fix", "revenant_scan"]
+
+
+STDIO_SERVER = "from revenant.mcp_server import run_stdio; run_stdio()"
+
+
+async def _talk_to_server(project: Path, missing: Path) -> dict[str, object]:
+    """Start the server as a subprocess and make each call a client would make. Return the results."""
+    parameters = StdioServerParameters(command=sys.executable, args=["-c", STDIO_SERVER])
+    async with stdio_client(parameters) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            listed = await session.list_tools()
+            scan = await session.call_tool("revenant_scan", {"path": str(project)})
+            preview = await session.call_tool("revenant_fix", {"finding_id": FIX_ID, "direction": "code", "path": str(project)})
+            applied = await session.call_tool("revenant_fix", {"finding_id": FIX_ID, "direction": "code", "apply": True, "path": str(project)})
+            unknown = await session.call_tool("revenant_fix", {"finding_id": "candy-ledger/REQ-9/nothing", "direction": "code", "apply": True, "path": str(project)})
+            not_a_folder = await session.call_tool("revenant_scan", {"path": str(missing)})
+    return {
+        "names": sorted(tool.name for tool in listed.tools),
+        "scan": (scan.isError, scan.content[0].text),  # type: ignore[union-attr]
+        "preview": (preview.isError, preview.content[0].text),  # type: ignore[union-attr]
+        "applied": (applied.isError, applied.content[0].text),  # type: ignore[union-attr]
+        "unknown": (unknown.isError, unknown.content[0].text),  # type: ignore[union-attr]
+        "not_a_folder": (not_a_folder.isError, not_a_folder.content[0].text),  # type: ignore[union-attr]
+    }
+
+
+def test_a_client_drives_the_stdio_server_through_every_tool(candy_project, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=DRIFTED_CODE)
+    expected_scan = revenant_scan(str(root))
+    outcome = asyncio.run(asyncio.wait_for(_talk_to_server(root, tmp_path / "not-here"), timeout=120))
+    assert outcome["names"] == ["revenant_fix", "revenant_scan"]
+    assert outcome["scan"] == (False, expected_scan)
+    preview_error, preview_text = outcome["preview"]  # type: ignore[misc]
+    assert preview_error is False and json.loads(preview_text)["applied"] is False
+    applied_error, applied_text = outcome["applied"]  # type: ignore[misc]
+    assert applied_error is False and json.loads(applied_text)["applied"] is True
+    assert (root / "candy_ledger/routes.py").read_text(encoding="utf-8") == MATCHING_CODE
+    unknown_error, unknown_text = outcome["unknown"]  # type: ignore[misc]
+    assert unknown_error is True and "no finding has the ID" in unknown_text
+    missing_error, missing_text = outcome["not_a_folder"]  # type: ignore[misc]
+    assert missing_error is True and "is not a folder" in missing_text
+
+
+@pytest.mark.parametrize(("name", "module_file"), [("build_server", "mcp_server.py"), ("run_stdio", "mcp_server.py"), ("revenant_scan", "mcp_server.py"), ("revenant_fix", "mcp_server.py")])
 def test_function_matches_its_design_declaration_and_carries_its_design_ids(name: str, module_file: str, mcp_server_design_interfaces) -> None:  # type: ignore[no-untyped-def]
     declared, design_ids = mcp_server_design_interfaces[name]
     tree = ast.parse((REPOSITORY_ROOT / "src" / "revenant" / module_file).read_text(encoding="utf-8"))

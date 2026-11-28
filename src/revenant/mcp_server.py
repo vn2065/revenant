@@ -8,6 +8,8 @@ only the optional `revenant[mcp]` extra can load it. The CLI imports it only whe
 import json
 from pathlib import Path
 
+from mcp.server.fastmcp import FastMCP
+
 from revenant.engine import fix_finding, scan_project
 from revenant.models import Direction, FixPlan
 from revenant.report.json_report import render_json
@@ -38,6 +40,27 @@ def revenant_fix(finding_id: str, direction: str, apply: bool = False, path: str
     project = _folder(path)
     plan = fix_finding(project, finding_id, chosen, apply)
     return _fix_json(plan, applied=apply)
+
+
+@implements("mcp-server/REQ-1.4")
+def build_server() -> FastMCP:
+    """Return a server that offers exactly the two Revenant tools, `revenant_scan` and `revenant_fix`."""
+    server = FastMCP(
+        "revenant",
+        instructions="Revenant checks Kiro specs against Python code. revenant_scan returns the drift report. revenant_fix returns the fix for one HAUNTED finding and writes it only when apply is true.",
+    )
+    server.add_tool(revenant_scan, name="revenant_scan")
+    server.add_tool(revenant_fix, name="revenant_fix")
+    return server
+
+
+@implements("mcp-server/REQ-1.1", "mcp-server/REQ-1.2")
+def run_stdio() -> None:
+    """Serve the tools over standard input and output until the client closes the connection.
+
+    Standard output carries only protocol messages. The server's logs go to standard error.
+    """
+    build_server().run(transport="stdio")
 
 
 def _folder(path: str) -> Path:
