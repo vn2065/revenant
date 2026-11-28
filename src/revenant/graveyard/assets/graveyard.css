@@ -124,7 +124,7 @@ code { font-family: var(--mono); font-size: .92em; color: var(--bone); backgroun
 .sign b { display: block; font: 600 13px var(--sans); color: var(--bone); }
 .sign span { font: italic 14px var(--serif); color: var(--mist); }
 .sign .seal {
-  display: inline-flex; align-items: center; gap: 6px; margin-top: 7px; padding: 2px 9px 2px 6px;
+  display: flex; width: max-content; align-items: center; gap: 6px; margin-top: 7px; padding: 2px 9px 2px 6px;
   font: 600 11.5px var(--sans); font-style: normal; color: var(--bone);
   border: 1px solid #eae4d34d; border-radius: 999px; background: #eae4d30d;
 }
