@@ -86,7 +86,7 @@ Revenant was built spec-first in Kiro, and it watches its own specs: `revenant s
 - **5 specs** in `.kiro/specs`: `drift-detector-core` (22 requirements), `spec-graveyard` (21), `contracts` (8), `mcp-server` (7) and `drift-detector-hardening` (4, planned work).
 - **5 steering docs** in `.kiro/steering`: product, tech, structure, examples (protects the seeded drift from being "fixed"), and a progress-and-decisions log that every session reads first.
 - **1 agent hook**: `revenant-scan-on-save` runs Revenant on every save of a Python or spec file.
-- **1,554 tests**, with warnings treated as errors: unit, property-based (Hypothesis) and browser tests (Playwright).
+- **1,594 tests**, with warnings treated as errors: unit, property-based (Hypothesis) and browser tests (Playwright).
 
 The final pieces (the live server's fix endpoint, polling and timing test, and the `contracts` spec) were built with Claude after the Kiro hackathon credits ran out, following the same specs, steering docs and task lists.
 
