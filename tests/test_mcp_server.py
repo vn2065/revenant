@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from revenant.engine import scan_project
-from revenant.mcp_server import revenant_scan
+from revenant.engine import FixRefused, scan_project
+from revenant.mcp_server import revenant_fix, revenant_scan
 from revenant.report.json_report import render_json
 from revenant.runtime import REQUIREMENTS_ATTRIBUTE, implements
 
@@ -80,7 +80,72 @@ def test_the_scan_writes_no_file(candy_project) -> None:  # type: ignore[no-unty
     assert digests(root) == before
 
 
-@pytest.mark.parametrize(("name", "module_file"), [("revenant_scan", "mcp_server.py")])
+FIX_ID = "candy-ledger/REQ-2.1/add_candy"
+MATCHING_CODE = 'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\ndef add_candy(name: str, count: int = 1) -> None:\n    pass\n'
+
+
+def test_revenant_fix_without_apply_returns_the_diff_and_writes_nothing(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=DRIFTED_CODE)
+    before = digests(root)
+    payload = json.loads(revenant_fix(FIX_ID, "code", path=str(root)))
+    assert payload["applied"] is False
+    assert payload["finding_id"] == FIX_ID
+    assert payload["direction"] == "code"
+    assert payload["target_file"] == "candy_ledger/routes.py"
+    assert "+def add_candy(name: str, count: int = 1) -> None:" in payload["diff"]
+    assert digests(root) == before
+
+
+def test_revenant_fix_with_apply_writes_the_fix_and_a_rescan_is_alive(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=DRIFTED_CODE)
+    payload = json.loads(revenant_fix(FIX_ID, "code", apply=True, path=str(root)))
+    assert payload["applied"] is True
+    assert (root / "candy_ledger/routes.py").read_text(encoding="utf-8") == MATCHING_CODE
+    assert json.loads(revenant_scan(str(root)))["summary"]["haunted"] == 0
+
+
+def test_revenant_fix_defaults_to_the_current_folder_and_to_no_apply(candy_project, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=DRIFTED_CODE)
+    monkeypatch.chdir(root)
+    before = digests(root)
+    payload = json.loads(revenant_fix(FIX_ID, "spec"))
+    assert payload["applied"] is False
+    assert payload["target_file"] == ".kiro/specs/candy-ledger/design.md"
+    assert digests(root) == before
+
+
+def test_a_refused_fix_fails_the_call_with_the_reason_and_writes_nothing(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=DRIFTED_CODE)
+    before = digests(root)
+    with pytest.raises(FixRefused, match="no finding has the ID `candy-ledger/REQ-9/nothing`"):
+        revenant_fix("candy-ledger/REQ-9/nothing", "code", apply=True, path=str(root))
+    assert digests(root) == before
+
+
+def test_a_finding_that_is_not_haunted_is_refused(candy_project) -> None:  # type: ignore[no-untyped-def]
+    with pytest.raises(FixRefused, match="is ALIVE, and only HAUNTED findings have a fix"):
+        revenant_fix(FIX_ID, "code", apply=True, path=str(candy_project()))
+
+
+def test_a_scan_with_errors_refuses_the_fix(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=DRIFTED_CODE, design=BROKEN_DESIGN)
+    with pytest.raises(FixRefused, match="the scan reports errors"):
+        revenant_fix(FIX_ID, "code", apply=True, path=str(root))
+
+
+@pytest.mark.parametrize("direction", ["sideways", "CODE", ""])
+def test_a_direction_other_than_code_or_spec_fails_before_any_scan(direction: str, tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="direction must be `code` or `spec`"):
+        revenant_fix(FIX_ID, direction, path=str(tmp_path / "not-here"))
+
+
+def test_a_path_that_is_not_a_folder_fails_for_the_fix_too(tmp_path: Path) -> None:
+    missing = tmp_path / "not-here"
+    with pytest.raises(ValueError, match=re.escape(f"`{missing}` is not a folder.")):
+        revenant_fix(FIX_ID, "code", path=str(missing))
+
+
+@pytest.mark.parametrize(("name", "module_file"), [("revenant_scan", "mcp_server.py"), ("revenant_fix", "mcp_server.py")])
 def test_function_matches_its_design_declaration_and_carries_its_design_ids(name: str, module_file: str, mcp_server_design_interfaces) -> None:  # type: ignore[no-untyped-def]
     declared, design_ids = mcp_server_design_interfaces[name]
     tree = ast.parse((REPOSITORY_ROOT / "src" / "revenant" / module_file).read_text(encoding="utf-8"))
