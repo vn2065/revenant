@@ -218,6 +218,14 @@ def test_a_client_drives_the_stdio_server_through_every_tool(candy_project, tmp_
     assert missing_error is True and "is not a folder" in missing_text
 
 
+@implements("mcp-server/REQ-7.1", "mcp-server/REQ-7.2")
+def test_the_repository_scan_has_no_drift_and_no_untraced_mcp_server_requirement() -> None:
+    report = json.loads(revenant_scan(str(REPOSITORY_ROOT)))
+    assert report["errors"] == []
+    assert [finding["id"] for finding in report["findings"] if finding["status"] != "ALIVE"] == []
+    assert [requirement for requirement in report["summary"]["untraced_requirements"] if requirement.startswith("mcp-server/")] == []
+
+
 @pytest.mark.parametrize(("name", "module_file"), [("build_server", "mcp_server.py"), ("run_stdio", "mcp_server.py"), ("revenant_scan", "mcp_server.py"), ("revenant_fix", "mcp_server.py"), ("mcp_command", "cli.py")])
 def test_function_matches_its_design_declaration_and_carries_its_design_ids(name: str, module_file: str, mcp_server_design_interfaces) -> None:  # type: ignore[no-untyped-def]
     declared, design_ids = mcp_server_design_interfaces[name]
