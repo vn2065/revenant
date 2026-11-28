@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git branch haunted origin/haunted || true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -e ".[dev]"
+      - run: python -m playwright install --with-deps chromium
+      - name: Tests (browser tests in Playwright's Chromium)
+        run: python -m pytest -q
+        env:
+          REVENANT_BROWSER_CHANNEL: chromium
+      - name: Revenant checks its own specs
+        run: revenant scan . --fail-on HAUNTED,DEAD,GHOST
+      - name: The published demo page matches the haunted example
+        run: |
+          mkdir -p /tmp/haunted
+          git archive haunted examples/candy_ledger | tar -x -C /tmp/haunted
+          (cd /tmp/haunted/examples/candy_ledger && revenant scan . --format html > /tmp/index.html) || true
+          cmp /tmp/index.html docs/index.html

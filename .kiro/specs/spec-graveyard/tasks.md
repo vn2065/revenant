@@ -162,17 +162,18 @@ The redesign ports `reference/graveyard-prototype.html` and replaces the first v
 
 - [ ] 4. Delivery
 
-- [ ] 4.1 Extras and dependency lines
+- [x] 4.1 Extras and dependency lines
   - `pyproject.toml`: the `graveyard` extra (`fastapi`, `uvicorn`). The `dev` extra already holds `playwright` (task 2.1 of the first plan). `tech.md` gets one justification line for each new dependency, and its FastAPI line now says that the `graveyard` extra is optional. The core package still runs without them.
   - Tests: the extras parse and list exactly these packages; `revenant scan --format html` runs in an environment without FastAPI.
   - _Requirements: 14.1, 14.4, 14.5_
 
-- [ ] 4.2 CI workflow for `docs/`
+- [x] 4.2 CI workflow for `docs/`
   - `.github/workflows/graveyard-pages.yml`: on each push to `haunted`, install Revenant, run `revenant scan examples/candy_ledger --format html > docs/index.html`, and deploy `docs/` with GitHub Pages. GitHub Pages must be enabled when the repository goes public.
   - Tests: the workflow file exists and contains the scan command and the `haunted` trigger.
   - _Requirements: 8.7_
+  - Done differently (Nov 28): `docs/index.html` is generated from `haunted` and committed, and Pages serves `main` from `/docs`, so the demo URL does not depend on a deploy job. `.github/workflows/ci.yml` runs the tests and fails when `docs/index.html` no longer matches the haunted example.
 
-- [ ] 4.3 README and structure
+- [x] 4.3 README and structure
   - `README.md` with the quick start, the two forms, and the statement that Safari is best-effort. `structure.md` gets the `graveyard/` package.
   - Tests: the README names Safari as best-effort.
   - _Requirements: 16.2_
@@ -182,7 +183,7 @@ The redesign ports `reference/graveyard-prototype.html` and replaces the first v
   - Check: the browser tests pass on each engine.
   - _Requirements: 16.1, 14.5_
 
-- [ ] 4.5 Demo checkpoint
+- [x] 4.5 Demo checkpoint
   - On the `haunted` branch (available after `drift-detector-core` task 6.2): `revenant graveyard examples/candy_ledger`, press "Resurrect" on one HAUNTED finding, and watch it turn ALIVE in under 3 s. Record the measured time in the progress notes.
   - _Requirements: 15.1, 15.2_
 

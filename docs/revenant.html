@@ -1,0 +1,1200 @@
+<!doctype html>
+<html lang="en">
+<!--
+  spec-graveyard Requirements 8.2, 8.3, 12.1 and 12.3: one self-contained page, with its styles and
+  script inline and no reference to another address. The page builder replaces each placeholder in
+  this file exactly once.
+-->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revenant graveyard</title>
+<style>
+/*
+ * spec-graveyard Requirements 1, 2, 3, 4, 5, 6, 7, 17, 18 and 19: the night palette, the stones
+ * and their motion, the plots and signs, the outside column, the header, the drawer and reduced
+ * motion. Ported from reference/graveyard-prototype.html. The page has no URL function, so the
+ * stone fill is a plain colour.
+ */
+:root {
+  color-scheme: dark;
+  --night: #161b2e;
+  --horizon: #232b48;
+  --stone: #2a3150;
+  --stone-dark: #1e2440;
+  --bone: #eae4d3;
+  --mist: #9097ad;
+  --lichen: #9db59a;
+  --ecto: #7fe3d4;
+  --oxblood: #c0645a;
+  --wisp: #e7b65c;
+  --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+  --mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+
+body {
+  background-color: var(--night);
+  background-image:
+    radial-gradient(520px 340px at calc(100% - 120px) 70px, #eae4d31a, transparent 70%),
+    linear-gradient(to bottom, var(--night) 0, var(--night) 280px, var(--horizon) 900px, #1a2038 100%);
+  background-attachment: fixed;
+  color: var(--bone);
+  font: 15px/1.55 var(--sans);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--bone); outline-offset: 3px; border-radius: 4px; }
+code { font-family: var(--mono); font-size: .92em; color: var(--bone); background: #ffffff10; padding: .05em .35em; border-radius: 3px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- header ---------- */
+.top {
+  position: relative; z-index: 3;
+  max-width: 1180px; margin: 0 auto; padding: 40px 32px 0;
+  display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: end;
+}
+.brand { font-family: var(--serif); font-size: 17px; color: var(--mist); margin: 0 0 18px; letter-spacing: .01em; }
+.brand b { color: var(--bone); font-weight: 600; }
+.epitaph {
+  font-family: var(--serif); font-weight: 400;
+  font-size: clamp(28px, 3.4vw, 42px); line-height: 1.14; letter-spacing: -.01em;
+  margin: 0; max-width: 26ch; text-wrap: balance;
+}
+.tally { margin: 14px 0 0; color: var(--mist); font-size: 14px; }
+.tally span { white-space: nowrap; margin-right: 14px; }
+.tally i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.tally b { font-weight: 600; color: var(--bone); }
+.controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.search, .select {
+  background: #ffffff0d; border: 1px solid #ffffff1f; color: var(--bone);
+  border-radius: 999px; padding: 7px 14px; font-size: 14px;
+}
+.search { width: 190px; }
+.search::placeholder { color: var(--mist); }
+.select option { background: var(--night); color: var(--bone); }
+.toggle {
+  background: transparent; border: 1px solid #ffffff1f; border-radius: 999px;
+  padding: 7px 14px; font-size: 14px; color: var(--mist); cursor: pointer;
+  transition: color .2s, border-color .2s, background .2s;
+}
+.toggle[aria-pressed="true"] { color: var(--bone); border-color: #ffffff4d; background: #ffffff0f; }
+.count { width: 100%; margin: 6px 0 0; text-align: right; font-size: 13px; color: var(--mist); }
+
+[hidden] { display: none !important; }
+
+/* untraced disclosure: the count opens a list whose IDs wrap inside the header */
+.untraced { margin-top: 10px; font-size: 13px; color: var(--mist); max-width: 100%; }
+.disclosure {
+  background: transparent; border: 1px solid #ffffff1f; border-radius: 999px;
+  padding: 4px 12px; color: var(--mist); cursor: pointer; font-size: 13px;
+}
+.disclosure[aria-expanded="true"] { color: var(--bone); background: #ffffff0f; }
+.untraced-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; max-width: 100%; }
+.untraced-list li {
+  font: 12px var(--mono); color: var(--bone); background: #ffffff0d; border-radius: 6px;
+  padding: 2px 8px; max-width: 100%; overflow-wrap: anywhere;
+}
+
+/* ---------- scene ---------- */
+.scene { position: relative; padding-top: 40px; isolation: isolate; overflow: hidden; }
+.moon {
+  position: absolute; z-index: 0; top: 34px; right: max(5vw, 36px);
+  width: 92px; height: 92px; border-radius: 50%;
+  background: radial-gradient(circle at 38% 36%, #f6f1e2 0%, #e6dfca 55%, #cfc6ad 100%);
+  box-shadow: 0 0 60px 8px #eae4d326, inset -10px -8px 0 #00000014;
+  opacity: 0; animation: moonrise 1.6s .1s ease-out forwards;
+}
+.moon::before, .moon::after { content: ""; position: absolute; border-radius: 50%; background: #00000012; }
+.moon::before { width: 16px; height: 16px; top: 26px; left: 50px; }
+.moon::after { width: 10px; height: 10px; top: 56px; left: 30px; }
+@keyframes moonrise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+.fog { position: absolute; left: -20%; right: -20%; height: 200px; pointer-events: none; z-index: 2; filter: blur(28px); opacity: .5; }
+.fog.f1 { bottom: 40px; background: radial-gradient(50% 50% at 30% 60%, #c9d0e61f, transparent 70%), radial-gradient(40% 50% at 75% 50%, #c9d0e617, transparent 70%); animation: drift 70s linear infinite alternate; }
+.fog.f2 { bottom: -30px; background: radial-gradient(45% 60% at 55% 50%, #c9d0e61c, transparent 70%); animation: drift 95s linear infinite alternate-reverse; }
+@keyframes drift { from { transform: translateX(-6%); } to { transform: translateX(6%); } }
+
+.yard { position: relative; z-index: 1; max-width: 1180px; min-height: 420px; margin: 0 auto; padding: 0 32px; display: grid; grid-template-columns: 1fr 230px; }
+.plots { display: block; padding: 40px 28px 0 0; }
+.spec { margin-bottom: 44px; }
+.spec-name { font: 400 22px/1.2 var(--serif); color: var(--mist); margin: 0 0 18px; }
+.spec-plots { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 30px; row-gap: 40px; }
+.plot { position: relative; display: flex; flex-direction: column; max-width: 100%; }
+.plot-stones { display: flex; align-items: flex-end; gap: 10px; padding: 0 6px; height: 172px; }
+.ground {
+  height: 18px; margin-top: -2px;
+  background: linear-gradient(to bottom, #3a4566 0, #252c48 2px, transparent 18px);
+  border-radius: 50% 50% 0 0 / 14px 14px 0 0;
+}
+.sign { margin-top: 4px; padding-left: 6px; }
+.sign b { display: block; font: 600 13px var(--sans); color: var(--bone); }
+.sign span { font: italic 14px var(--serif); color: var(--mist); }
+.sign .seal {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: 7px; padding: 2px 9px 2px 6px;
+  font: 600 11.5px var(--sans); font-style: normal; color: var(--bone);
+  border: 1px solid #eae4d34d; border-radius: 999px; background: #eae4d30d;
+}
+.seal-ring { display: inline-block; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--bone); box-shadow: inset 0 0 0 1.5px #161b2e, inset 0 0 0 4px var(--bone); }
+.tally .enforced-tally i { background: none; }
+.contracts { list-style: none; padding: 0; margin: 0; }
+.contracts li { padding: 10px 14px; border-radius: 8px; background: #ffffff08; border: 1px solid #ffffff12; margin-bottom: 8px; }
+
+/* outside the fence: GHOST wisps */
+.outside { position: relative; padding: 40px 0 0 30px; }
+.fence { position: absolute; left: 0; top: 30px; bottom: 0; width: 1px; background: linear-gradient(to bottom, transparent, #eae4d340 15%, #eae4d340 80%, transparent); }
+.outside h2 { font: italic 15px var(--serif); color: var(--mist); margin: 0 0 4px; font-weight: 400; }
+.outside p { margin: 0 0 18px; font-size: 13px; color: var(--mist); max-width: 26ch; }
+/* with no ghosts the fence column narrows (Requirement 21.1) */
+.yard.no-ghosts { grid-template-columns: 1fr 170px; }
+.empty-fence { font: italic 14px var(--serif); color: var(--mist); margin: 6px 0 0; }
+
+/* ---------- stones ---------- */
+.grave {
+  position: relative; background: none; border: 0; padding: 0; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; width: 76px;
+  opacity: 0; transform: translateY(14px);
+  animation: settle .7s cubic-bezier(.2,.7,.2,1) forwards;
+  animation-delay: calc(var(--i, 0) * 55ms + 350ms);
+}
+.settled .grave { animation: none; opacity: 1; transform: none; }
+@keyframes settle { to { opacity: 1; transform: none; } }
+.grave svg { display: block; overflow: visible; }
+.grave .name {
+  margin-top: 8px; font: 13px/1.25 var(--serif); color: var(--mist); text-align: center;
+  max-width: 104px; overflow-wrap: normal; word-break: keep-all; transition: color .25s;
+  height: 2.5em; line-height: 1.25; overflow: hidden; /* two lines, so stones and signs align */
+}
+.grave .name.len-long { font-size: 11px; }
+.grave .name.len-xlong { font-size: 9px; }
+.grave .status-word { margin-top: 2px; font: 600 12px/1.2 var(--sans); letter-spacing: .02em; color: var(--mist); }
+.grave:hover .name, .grave:focus-visible .name { color: var(--bone); }
+.grave .slab { fill: var(--stone); stroke: #eae4d32e; stroke-width: 1; transition: stroke .5s, filter .5s; }
+.grave .glyph { font: italic 16px var(--serif); fill: #eae4d366; text-anchor: middle; }
+.grave:hover .slab { stroke: #eae4d366; }
+.grave .moss { fill: var(--lichen); opacity: .55; }
+.grave .crack { stroke: var(--oxblood); stroke-width: 1.5; fill: none; }
+.grave .pit { width: 66px; height: 10px; margin-top: 2px; border-radius: 3px; background: #07091299; box-shadow: inset 0 2px 0 #c0645a66; }
+
+.status-alive .slab { stroke: #9db59a55; }
+.status-alive svg { opacity: .78; transition: opacity .3s; }
+.status-alive:hover svg { opacity: 1; }
+.status-haunted .slab { stroke: #7fe3d4aa; filter: drop-shadow(0 0 10px #7fe3d455); }
+.status-dead svg { transform: rotate(-7deg) translateY(6px); transform-origin: 50% 100%; }
+.status-dead .slab { stroke: #c0645a99; }
+
+.filtered { display: none !important; }
+
+/* ectoplasm: HAUNTED motion, a glow that rises and dips on its cycle */
+.ecto { position: absolute; left: 50%; bottom: 86px; width: 40px; height: 74px; transform: translateX(-50%); pointer-events: none; }
+.ecto::before, .ecto::after {
+  content: ""; position: absolute; left: 50%; bottom: 0; transform: translateX(-50%);
+  border-radius: 50% 50% 45% 45% / 60% 60% 40% 40%;
+  background: radial-gradient(closest-side, #7fe3d4cc, #7fe3d433 60%, transparent);
+  filter: blur(5px);
+}
+.ecto::before {
+  width: 34px; height: 64px;
+  animation: rise var(--rate) ease-in-out infinite;
+  animation-delay: calc(var(--offset, 0) * var(--rate) * -1);
+}
+.ecto::after {
+  width: 18px; height: 40px; bottom: 34px; opacity: .7;
+  animation: rise var(--rate) ease-in-out infinite;
+  animation-delay: calc((var(--offset, 0) + .5) * var(--rate) * -1);
+}
+@keyframes rise {
+  0%, 100% { opacity: 1; transform: translateX(-50%) translateY(0) scaleY(1); }
+  50% { opacity: var(--dip); transform: translateX(-50%) translateY(-6px) scaleY(1.08); }
+}
+.sev-low { --rate: 2s; --dip: .85; }
+.sev-medium { --rate: 1s; --dip: .7; }
+.sev-high { --rate: .5s; --dip: .5; }
+
+/* resurrection in live mode: the ectoplasm lifts away (0.3 s), then the rescanned stone settles ALIVE (0.5 s) */
+.grave.releasing .ecto { animation: release .3s ease-out forwards; }
+.grave.releasing .ecto::before, .grave.releasing .ecto::after { animation: none; }
+@keyframes release { to { opacity: 0; transform: translateX(-50%) translateY(-70px) scale(.6); filter: blur(6px); } }
+.grave.rising svg { animation: lift .5s cubic-bezier(.3,1.4,.4,1); }
+.grave.changed svg { animation: flare .5s ease-out; }
+@keyframes flare { 0% { filter: brightness(1.8); } 100% { filter: none; } }
+.scan-errors { max-width: 70ch; padding: 18px 20px; border-radius: 10px; background: #c0645a1f; border: 1px solid #c0645a66; }
+.scan-errors p { margin: 0 0 10px; }
+.scan-errors ul { margin: 0; padding-left: 18px; }
+@keyframes lift { 0% { transform: translateY(0); } 40% { transform: translateY(-8px); } 100% { transform: none; } }
+.grave.rising .slab { stroke: var(--lichen); filter: drop-shadow(0 0 14px #9db59a88); }
+
+/* GHOST: a will-o'-wisp outside the fence */
+.wisp { width: auto; flex-direction: row; gap: 12px; align-items: center; margin: 6px 0 22px; animation: settle .7s ease forwards; animation-delay: 900ms; }
+.settled .wisp { animation: none; opacity: 1; transform: none; }
+.wisp .orb {
+  position: relative; width: 14px; height: 14px; border-radius: 50%; flex: none;
+  background: radial-gradient(circle, #fff3d6 0, var(--wisp) 45%, #e7b65c00 72%);
+  box-shadow: 0 0 18px 6px #e7b65c55;
+  animation: wander 9s ease-in-out infinite;
+  animation-delay: calc(var(--offset, 0) * -9s);
+}
+@keyframes wander { 0%,100% { transform: translate(0,0); } 30% { transform: translate(5px,-7px); } 65% { transform: translate(-4px,-3px); } }
+.wisp .name { margin: 0; text-align: left; color: var(--bone); max-width: none; height: auto; overflow: visible; }
+.wisp .name small { display: block; font: 12px var(--sans); color: var(--mist); }
+.wisp .status-word { margin: 0; text-align: left; }
+
+/* ---------- drawer ---------- */
+.veil { position: fixed; inset: 0; background: #05070e88; opacity: 0; pointer-events: none; transition: opacity .3s; z-index: 9; }
+.veil.open { opacity: 1; pointer-events: auto; }
+.drawer {
+  position: fixed; z-index: 10; top: 0; right: 0; bottom: 0; width: min(560px, 100vw);
+  background: #191f35f2; backdrop-filter: blur(14px); border-left: 1px solid #ffffff1a;
+  transform: translateX(102%); visibility: hidden; transition: transform .42s cubic-bezier(.2,.8,.2,1), visibility 0s .42s;
+  overflow-y: auto; padding: 34px 34px 40px;
+}
+.drawer.open { transform: none; visibility: visible; transition: transform .42s cubic-bezier(.2,.8,.2,1); }
+.close { position: absolute; top: 18px; right: 18px; background: none; border: 1px solid #ffffff22; border-radius: 999px; width: 34px; height: 34px; cursor: pointer; color: var(--mist); }
+.state { font-size: 14px; color: var(--mist); display: flex; align-items: center; gap: 8px; }
+.state i { width: 8px; height: 8px; border-radius: 50%; }
+.drawer h2 { font: 400 34px/1.15 var(--serif); margin: 8px 0 4px; overflow-wrap: anywhere; }
+.drawer .where { color: var(--mist); font-size: 14px; margin: 0 0 26px; }
+.drawer h3 { font: 600 14px var(--sans); color: var(--bone); margin: 26px 0 10px; }
+.changes { list-style: none; padding: 0; margin: 0; }
+.changes li { padding: 12px 14px; border-radius: 8px; background: #ffffff08; border: 1px solid #ffffff12; margin-bottom: 8px; }
+.locs { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; color: var(--mist); }
+.locs code { justify-self: start; }
+/* the fix command stays on one line; a command wider than the drawer scrolls inside its own box */
+.command code { display: inline-block; max-width: 100%; white-space: nowrap; overflow-x: auto; vertical-align: top; }
+.choice { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid #ffffff1f; border-radius: 10px; overflow: hidden; }
+.choice button { background: none; border: 0; padding: 12px; cursor: pointer; color: var(--mist); text-align: left; }
+.choice button + button { border-left: 1px solid #ffffff1f; }
+.choice button[aria-pressed="true"] { background: #ffffff10; color: var(--bone); }
+.choice small { display: block; font-size: 12px; color: var(--mist); }
+.diff { margin: 12px 0 0; border-radius: 8px; background: #0c0f1ccc; border: 1px solid #ffffff12; overflow-x: auto; font: 12.5px/1.6 var(--mono); padding: 10px 0; }
+.diff div { padding: 0 14px; white-space: pre; }
+.diff .add { background: #9db59a1f; color: #cfe3cc; }
+.diff .del { background: #c0645a24; color: #f0c2bc; }
+.diff .meta { color: var(--mist); }
+.notes { margin-top: 10px; font-size: 13px; color: var(--mist); }
+.command { margin: 12px 0 0; font-size: 14px; color: var(--mist); }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.primary { background: var(--bone); color: var(--night); border: 0; border-radius: 999px; padding: 10px 18px; font-weight: 600; cursor: pointer; }
+.primary:hover { background: #fff; }
+.primary:disabled { opacity: .6; cursor: default; }
+.ghostbtn { background: none; border: 1px solid #ffffff2a; border-radius: 999px; padding: 10px 16px; color: var(--bone); cursor: pointer; }
+.hint { padding: 14px 16px; border-radius: 8px; background: #ffffff08; border: 1px solid #ffffff12; }
+
+/* ---------- toast + footer ---------- */
+.toast {
+  position: fixed; left: 50%; bottom: 28px; z-index: 11; transform: translate(-50%, 20px); opacity: 0;
+  background: #222a46; border: 1px solid #9db59a55; color: var(--bone); padding: 12px 18px; border-radius: 999px;
+  transition: opacity .3s, transform .3s; font-size: 14px; box-shadow: 0 10px 30px #0006;
+  max-width: calc(100vw - 32px); text-align: center;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.foot { max-width: 1180px; margin: 0 auto; padding: 80px 32px 40px; color: var(--mist); font-size: 13px; }
+
+@media (max-width: 760px) {
+  .top { grid-template-columns: 1fr; padding: 28px 20px 0; }
+  .epitaph { max-width: 18ch; }
+  .controls { justify-content: flex-start; }
+  .yard { grid-template-columns: 1fr; padding: 0 20px; }
+  .plots { padding-right: 0; column-gap: 28px; }
+  .plot-stones { flex-wrap: wrap; row-gap: 12px; height: auto; min-height: 172px; }
+  .outside { border-top: 1px dashed #ffffff26; margin-top: 40px; padding: 24px 0 0; }
+  .fence { display: none; }
+  .moon { width: 64px; height: 64px; top: 20px; }
+  .drawer { top: auto; height: 86vh; width: 100vw; border-left: 0; border-top: 1px solid #ffffff1a; border-radius: 18px 18px 0 0; transform: translateY(102%); padding: 28px 22px; }
+  .drawer.open { transform: none; }
+  .choice { grid-template-columns: 1fr; }
+  .choice button + button { border-left: 0; border-top: 1px solid #ffffff1f; }
+}
+
+/* reduced motion: no animation or transition, and the same information */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .grave, .wisp, .moon { opacity: 1; transform: none; }
+  .status-dead svg { transform: rotate(-7deg) translateY(6px); }
+}
+
+</style>
+</head>
+<body>
+<div class="moon" aria-hidden="true"></div>
+<header class="top">
+  <div>
+    <p class="brand"><b>Revenant</b> <span id="brand-spec"></span></p>
+    <h1 class="epitaph" id="epitaph"></h1>
+    <div class="tally" id="tally"></div>
+    <div class="untraced" id="untraced"></div>
+  </div>
+  <div class="controls">
+    <label class="visually-hidden" for="search">Search names or requirement IDs</label>
+    <input class="search" id="search" type="search" placeholder="Search names or IDs">
+    <label class="visually-hidden" for="status-filter">Filter by status</label>
+    <select class="select" id="status-filter"></select>
+    <label class="visually-hidden" for="spec-filter">Filter by spec</label>
+    <select class="select" id="spec-filter"></select>
+    <button class="toggle" id="toggle-alive" type="button" aria-pressed="false">Hide alive</button>
+    <p class="count" id="count" aria-live="polite"></p>
+  </div>
+</header>
+
+<main class="scene">
+  <div class="fog f1" aria-hidden="true"></div>
+  <div class="fog f2" aria-hidden="true"></div>
+  <div class="yard" id="graveyard-yard">
+    <section class="plots" id="plots" aria-label="Requirements"></section>
+    <aside class="outside" aria-labelledby="outside-h">
+      <div class="fence" aria-hidden="true"></div>
+      <h2 id="outside-h">Outside the fence</h2>
+      <p>Code that claims a requirement no spec defines.</p>
+      <div id="wisps"></div>
+    </aside>
+  </div>
+</main>
+
+<footer class="foot">Revenant graveyard. In the static form, each fix is a command to run. In live mode, Resurrect applies the fix and rescans.</footer>
+
+<div class="veil" id="veil"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title" tabindex="-1"></aside>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script type="application/json" id="revenant-data">{"live":false,"messages":{"contracts/REQ-1.1/ensures":[],"contracts/REQ-1.1/requires":[],"contracts/REQ-3.1/ContractViolation":[],"contracts/REQ-5":[],"contracts/REQ-6.1/read_contract_tags":[],"drift-detector-core/REQ-1.1/discover_specs":[],"drift-detector-core/REQ-1.1/load_specs":[],"drift-detector-core/REQ-1.2/parse_requirements":[],"drift-detector-core/REQ-1.2/requirement_ids":[],"drift-detector-core/REQ-1.4/Criterion":[],"drift-detector-core/REQ-1.4/InterfaceDeclaration":[],"drift-detector-core/REQ-1.4/Location":[],"drift-detector-core/REQ-1.4/Requirement":[],"drift-detector-core/REQ-1.4/Spec":[],"drift-detector-core/REQ-2.1/parse_design":[],"drift-detector-core/REQ-2.8/read_optional_spec_file":[],"drift-detector-core/REQ-3.1/implements":[],"drift-detector-core/REQ-3.5/CodeElement":[],"drift-detector-core/REQ-3.5/SpecReference":[],"drift-detector-core/REQ-3.5/read_implements_imports":[],"drift-detector-core/REQ-3.5/read_implements_tags":[],"drift-detector-core/REQ-3.6/attached_comment_tag":[],"drift-detector-core/REQ-3.6/read_comment_tags":[],"drift-detector-core/REQ-3.8/definition_tags":[],"drift-detector-core/REQ-3.9/candidate_specs":[],"drift-detector-core/REQ-3.9/spec_index":[],"drift-detector-core/REQ-3.11/ambiguous_reference_errors":[],"drift-detector-core/REQ-4.1/SourceFile":[],"drift-detector-core/REQ-4.1/discover_python_files":[],"drift-detector-core/REQ-4.1/read_source_file":[],"drift-detector-core/REQ-4.1/read_spec_file":[],"drift-detector-core/REQ-4.3/parse_python":[],"drift-detector-core/REQ-4.3/scan_source":[],"drift-detector-core/REQ-4.4/ClassShape":[],"drift-detector-core/REQ-4.4/FunctionSignature":[],"drift-detector-core/REQ-4.4/ModelField":[],"drift-detector-core/REQ-4.4/ModelKind":[],"drift-detector-core/REQ-4.4/ModelSchema":[],"drift-detector-core/REQ-4.4/Parameter":[],"drift-detector-core/REQ-4.4/ParameterKind":[],"drift-detector-core/REQ-4.4/extract_class":[],"drift-detector-core/REQ-4.4/extract_signature":[],"drift-detector-core/REQ-5.1/Pairing":[],"drift-detector-core/REQ-5.1/pair_declarations":[],"drift-detector-core/REQ-5.6/covers":[],"drift-detector-core/REQ-6.1/compare_shapes":[],"drift-detector-core/REQ-6.1/compare_signatures":[],"drift-detector-core/REQ-6.1/paired_finding":[],"drift-detector-core/REQ-6.2/canonical_annotation":[],"drift-detector-core/REQ-6.2/canonical_default":[],"drift-detector-core/REQ-7.3/compare_models":[],"drift-detector-core/REQ-8.1/dead_findings":[],"drift-detector-core/REQ-8.3/requirement_findings":[],"drift-detector-core/REQ-8.3/traced_requirement_numbers":[],"drift-detector-core/REQ-9.1/ghost_findings":[],"drift-detector-core/REQ-10.1/Difference":[],"drift-detector-core/REQ-10.1/Direction":[],"drift-detector-core/REQ-10.1/Finding":[],"drift-detector-core/REQ-10.1/FixProposal":[],"drift-detector-core/REQ-10.1/Severity":[],"drift-detector-core/REQ-10.1/Status":[],"drift-detector-core/REQ-10.1/finding_id":[],"drift-detector-core/REQ-10.4/DifferenceKind":[],"drift-detector-core/REQ-10.4/severity_of":[],"drift-detector-core/REQ-10.6/highest_severity":[],"drift-detector-core/REQ-11.1/FixPlan":[],"drift-detector-core/REQ-11.1/propose_fixes":[],"drift-detector-core/REQ-12.2/ScanResult":[],"drift-detector-core/REQ-12.2/find_fix_plan":[],"drift-detector-core/REQ-12.3/apply_fix_plan":[],"drift-detector-core/REQ-13.1/scan_project":[],"drift-detector-core/REQ-13.8/ErrorKind":[],"drift-detector-core/REQ-13.8/Report":[],"drift-detector-core/REQ-13.8/ScanError":[],"drift-detector-core/REQ-13.8/Summary":[],"drift-detector-core/REQ-14.1/render_json":[],"drift-detector-core/REQ-14.3/render_markdown":[],"drift-detector-core/REQ-15.3/requirement_sort_key":[],"drift-detector-core/REQ-16.1/render_class":[],"drift-detector-core/REQ-16.1/render_signature":[],"drift-detector-core/REQ-18.1/describe_difference":[],"drift-detector-core/REQ-19.1/ScanWarning":[],"drift-detector-core/REQ-19.1/WarningKind":[],"drift-detector-core/REQ-19.1/unattached_comment_warnings":[],"drift-detector-core/REQ-19.3/mention_unattached_comments":[],"drift-detector-core/REQ-20.1/FindingKind":[],"drift-detector-core/REQ-20.2/shape_kind":[],"drift-detector-core/REQ-21.2/requirement_titles":[],"drift-detector-core/REQ-22.1/ContractKind":[],"drift-detector-core/REQ-22.1/ContractTag":[],"drift-detector-core/REQ-22.2/EnforcedCriterion":[],"drift-detector-core/REQ-22.2/enforced_criteria":[],"spec-graveyard/REQ-8.2/render_static_page":[],"spec-graveyard/REQ-9.1/serve":[],"spec-graveyard/REQ-9.2/render_live_page":[],"spec-graveyard/REQ-9.6/create_app":[],"spec-graveyard/REQ-10.1/live_fix":[],"spec-graveyard/REQ-10.4/content_version":[],"spec-graveyard/REQ-10.6/LiveFixResult":[],"spec-graveyard/REQ-11.3/layout_stamp":[]},"report":{"schema_version":"1","tool_version":"0.1.0","summary":{"alive":100,"haunted":0,"dead":0,"ghost":0,"untraced":23,"untraced_requirements":["contracts/REQ-7","contracts/REQ-8","drift-detector-core/REQ-17","drift-detector-hardening/REQ-1","drift-detector-hardening/REQ-2","drift-detector-hardening/REQ-3","drift-detector-hardening/REQ-4","spec-graveyard/REQ-1","spec-graveyard/REQ-2","spec-graveyard/REQ-3","spec-graveyard/REQ-4","spec-graveyard/REQ-5","spec-graveyard/REQ-6","spec-graveyard/REQ-7","spec-graveyard/REQ-13","spec-graveyard/REQ-14","spec-graveyard/REQ-15","spec-graveyard/REQ-16","spec-graveyard/REQ-17","spec-graveyard/REQ-18","spec-graveyard/REQ-19","spec-graveyard/REQ-20","spec-graveyard/REQ-21"]},"requirement_titles":{"contracts/REQ-1":"Contract decorators","contracts/REQ-2":"Predicate arguments","contracts/REQ-3":"Violations","contracts/REQ-4":"Turning contracts off","contracts/REQ-5":"Criterion text","contracts/REQ-6":"Contracts as tags","contracts/REQ-7":"Enforced criteria in the graveyard","contracts/REQ-8":"Example","drift-detector-core/REQ-1":"Find specs and derive requirement IDs","drift-detector-core/REQ-10":"Describe each finding","drift-detector-core/REQ-11":"Propose fixes in both directions","drift-detector-core/REQ-12":"Apply a fix only on explicit request","drift-detector-core/REQ-13":"Scan from the command line","drift-detector-core/REQ-14":"Report in JSON and Markdown","drift-detector-core/REQ-15":"Deterministic results","drift-detector-core/REQ-16":"Round-trip property of extracted code","drift-detector-core/REQ-17":"Example target with seeded drift","drift-detector-core/REQ-18":"Plain-language differences","drift-detector-core/REQ-19":"Unattached spec comments","drift-detector-core/REQ-2":"Read interface declarations from design.md","drift-detector-core/REQ-20":"Finding kind","drift-detector-core/REQ-21":"Requirement titles in the report","drift-detector-core/REQ-22":"Contracts in the report","drift-detector-core/REQ-3":"Tag code with requirement IDs","drift-detector-core/REQ-4":"Scan Python code without running it","drift-detector-core/REQ-5":"Pair interface declarations with code","drift-detector-core/REQ-6":"Detect signature drift","drift-detector-core/REQ-7":"Detect schema drift","drift-detector-core/REQ-8":"Detect dead interfaces and untraced requirements","drift-detector-core/REQ-9":"Detect ghost code","drift-detector-hardening/REQ-1":"Fast scans","drift-detector-hardening/REQ-2":"Render spec markdown","drift-detector-hardening/REQ-3":"Committed JSON Schema for the report","drift-detector-hardening/REQ-4":"Identical output across operating systems","spec-graveyard/REQ-1":"Status appearance","spec-graveyard/REQ-10":"Fixing from the live page","spec-graveyard/REQ-11":"Keeping current","spec-graveyard/REQ-12":"Determinism","spec-graveyard/REQ-13":"Size of the static report","spec-graveyard/REQ-14":"Optional dependencies","spec-graveyard/REQ-15":"Demo target","spec-graveyard/REQ-16":"Browser support","spec-graveyard/REQ-17":"Stone shape by kind","spec-graveyard/REQ-18":"Plots, signs and names","spec-graveyard/REQ-19":"Headline and tally","spec-graveyard/REQ-2":"Resurrection","spec-graveyard/REQ-20":"Layout at scale","spec-graveyard/REQ-21":"Empty fence","spec-graveyard/REQ-3":"Header counts","spec-graveyard/REQ-4":"Grouping, filtering and search","spec-graveyard/REQ-5":"Detail drawer","spec-graveyard/REQ-6":"Keyboard navigation","spec-graveyard/REQ-7":"Reduced motion","spec-graveyard/REQ-8":"Static HTML report","spec-graveyard/REQ-9":"Live server"},"findings":[{"id":"contracts/REQ-1.1/ensures","status":"ALIVE","severity":"none","spec":"contracts","requirement_ids":["REQ-1.1","REQ-1.2","REQ-2.2","REQ-4.1"],"subject":"ensures","kind":"function","spec_location":{"file":".kiro/specs/contracts/design.md","line":28},"code_location":{"file":"src/revenant/runtime.py","line":111},"differences":[],"hint":null,"fixes":[]},{"id":"contracts/REQ-1.1/requires","status":"ALIVE","severity":"none","spec":"contracts","requirement_ids":["REQ-1.1","REQ-1.2","REQ-2.1","REQ-4.1"],"subject":"requires","kind":"function","spec_location":{"file":".kiro/specs/contracts/design.md","line":22},"code_location":{"file":"src/revenant/runtime.py","line":102},"differences":[],"hint":null,"fixes":[]},{"id":"contracts/REQ-3.1/ContractViolation","status":"ALIVE","severity":"none","spec":"contracts","requirement_ids":["REQ-3.1","REQ-3.2"],"subject":"ContractViolation","kind":"class","spec_location":{"file":".kiro/specs/contracts/design.md","line":34},"code_location":{"file":"src/revenant/runtime.py","line":84},"differences":[],"hint":null,"fixes":[]},{"id":"contracts/REQ-5","status":"ALIVE","severity":"none","spec":"contracts","requirement_ids":["REQ-5"],"subject":"REQ-5","kind":"requirement","spec_location":{"file":".kiro/specs/contracts/requirements.md","line":54},"code_location":{"file":"src/revenant/runtime.py","line":186},"differences":[],"hint":null,"fixes":[]},{"id":"contracts/REQ-6.1/read_contract_tags","status":"ALIVE","severity":"none","spec":"contracts","requirement_ids":["REQ-6.1","REQ-6.2","REQ-6.3"],"subject":"read_contract_tags","kind":"function","spec_location":{"file":".kiro/specs/contracts/design.md","line":42},"code_location":{"file":"src/revenant/code_scanner/tags.py","line":250},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-1.1/discover_specs","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-1.1","REQ-1.6"],"subject":"discover_specs","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":665},"code_location":{"file":"src/revenant/project.py","line":27},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-1.1/load_specs","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-1.1","REQ-1.6","REQ-2.8"],"subject":"load_specs","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":681},"code_location":{"file":"src/revenant/spec_parser/spec_loader.py","line":16},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-1.2/parse_requirements","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-1.2","REQ-1.3","REQ-1.4","REQ-1.5"],"subject":"parse_requirements","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":689},"code_location":{"file":"src/revenant/spec_parser/requirements_parser.py","line":63},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-1.2/requirement_ids","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-1.2","REQ-1.3","REQ-1.4","REQ-1.5"],"subject":"requirement_ids","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":692},"code_location":{"file":"src/revenant/spec_parser/requirements_parser.py","line":77},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-1.4/Criterion","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-1.4","REQ-2.4"],"subject":"Criterion","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":405},"code_location":{"file":"src/revenant/models.py","line":157},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-1.4/InterfaceDeclaration","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-1.4","REQ-2.4"],"subject":"InterfaceDeclaration","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":419},"code_location":{"file":"src/revenant/models.py","line":177},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-1.4/Location","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-1.4","REQ-2.4"],"subject":"Location","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":400},"code_location":{"file":"src/revenant/models.py","line":149},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-1.4/Requirement","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-1.4","REQ-2.4"],"subject":"Requirement","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":411},"code_location":{"file":"src/revenant/models.py","line":166},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-1.4/Spec","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-1.4","REQ-2.4"],"subject":"Spec","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":429},"code_location":{"file":"src/revenant/models.py","line":190},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-2.1/parse_design","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-2.1","REQ-2.2","REQ-2.3","REQ-2.4","REQ-2.6","REQ-2.7"],"subject":"parse_design","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":700},"code_location":{"file":"src/revenant/spec_parser/design_parser.py","line":51},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-2.8/read_optional_spec_file","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-2.8"],"subject":"read_optional_spec_file","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":673},"code_location":{"file":"src/revenant/project.py","line":86},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-3.1/implements","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-3.1","REQ-3.2","REQ-3.3"],"subject":"implements","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":636},"code_location":{"file":"src/revenant/runtime.py","line":36},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-3.5/CodeElement","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-3.5","REQ-3.6","REQ-4.4"],"subject":"CodeElement","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":461},"code_location":{"file":"src/revenant/models.py","line":225},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-3.5/SpecReference","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-3.5","REQ-3.6","REQ-4.4"],"subject":"SpecReference","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":455},"code_location":{"file":"src/revenant/models.py","line":202},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-3.5/read_implements_imports","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-3.5"],"subject":"read_implements_imports","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":724},"code_location":{"file":"src/revenant/code_scanner/tags.py","line":89},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-3.5/read_implements_tags","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-3.5","REQ-3.12"],"subject":"read_implements_tags","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":730},"code_location":{"file":"src/revenant/code_scanner/tags.py","line":121},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-3.6/attached_comment_tag","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-3.6","REQ-3.7"],"subject":"attached_comment_tag","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":746},"code_location":{"file":"src/revenant/code_scanner/tags.py","line":191},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-3.6/read_comment_tags","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-3.6","REQ-3.12","REQ-3.13","REQ-3.14"],"subject":"read_comment_tags","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":738},"code_location":{"file":"src/revenant/code_scanner/tags.py","line":166},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-3.8/definition_tags","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-3.8","REQ-3.13"],"subject":"definition_tags","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":754},"code_location":{"file":"src/revenant/code_scanner/tags.py","line":221},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-3.9/candidate_specs","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-3.9","REQ-3.10"],"subject":"candidate_specs","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":860},"code_location":{"file":"src/revenant/drift/linking.py","line":32},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-3.9/spec_index","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-3.9"],"subject":"spec_index","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":854},"code_location":{"file":"src/revenant/drift/linking.py","line":26},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-3.11/ambiguous_reference_errors","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-3.11"],"subject":"ambiguous_reference_errors","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":866},"code_location":{"file":"src/revenant/drift/linking.py","line":45},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-4.1/SourceFile","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-4.1","REQ-4.2","REQ-4.7","REQ-15.1"],"subject":"SourceFile","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":644},"code_location":{"file":"src/revenant/models.py","line":390},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-4.1/discover_python_files","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-4.1","REQ-4.2","REQ-4.7","REQ-15.1"],"subject":"discover_python_files","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":651},"code_location":{"file":"src/revenant/project.py","line":47},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-4.1/read_source_file","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-4.1","REQ-4.2","REQ-4.7","REQ-15.1"],"subject":"read_source_file","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":654},"code_location":{"file":"src/revenant/project.py","line":63},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-4.1/read_spec_file","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-4.1","REQ-4.2","REQ-4.7","REQ-15.1"],"subject":"read_spec_file","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":657},"code_location":{"file":"src/revenant/project.py","line":77},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-4.3/parse_python","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-4.3"],"subject":"parse_python","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":773},"code_location":{"file":"src/revenant/code_scanner/declarations.py","line":19},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-4.3/scan_source","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-4.3","REQ-4.4","REQ-4.6"],"subject":"scan_source","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":708},"code_location":{"file":"src/revenant/code_scanner/source_scanner.py","line":27},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-4.4/ClassShape","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-4.4","REQ-7.1","REQ-7.2"],"subject":"ClassShape","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":389},"code_location":{"file":"src/revenant/models.py","line":137},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-4.4/FunctionSignature","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-4.4","REQ-7.1","REQ-7.2"],"subject":"FunctionSignature","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":364},"code_location":{"file":"src/revenant/models.py","line":102},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-4.4/ModelField","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-4.4","REQ-7.1","REQ-7.2"],"subject":"ModelField","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":376},"code_location":{"file":"src/revenant/models.py","line":118},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-4.4/ModelKind","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-4.4","REQ-7.1","REQ-7.2"],"subject":"ModelKind","kind":"class","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":371},"code_location":{"file":"src/revenant/models.py","line":112},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-4.4/ModelSchema","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-4.4","REQ-7.1","REQ-7.2"],"subject":"ModelSchema","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":384},"code_location":{"file":"src/revenant/models.py","line":129},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-4.4/Parameter","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-4.4","REQ-7.1","REQ-7.2"],"subject":"Parameter","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":357},"code_location":{"file":"src/revenant/models.py","line":92},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-4.4/ParameterKind","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-4.4","REQ-7.1","REQ-7.2"],"subject":"ParameterKind","kind":"class","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":349},"code_location":{"file":"src/revenant/models.py","line":83},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-4.4/extract_class","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-4.4","REQ-4.5","REQ-7.1","REQ-7.2"],"subject":"extract_class","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":787},"code_location":{"file":"src/revenant/code_scanner/declarations.py","line":71},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-4.4/extract_signature","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-4.4"],"subject":"extract_signature","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":781},"code_location":{"file":"src/revenant/code_scanner/declarations.py","line":40},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-5.1/Pairing","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-5.1","REQ-5.6","REQ-6.1","REQ-7.3"],"subject":"Pairing","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":814},"code_location":{"file":"src/revenant/models.py","line":408},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-5.1/pair_declarations","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-5.1","REQ-5.2","REQ-5.3","REQ-5.4","REQ-5.5"],"subject":"pair_declarations","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":824},"code_location":{"file":"src/revenant/drift/pairing.py","line":17},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-5.6/covers","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-5.6","REQ-5.7"],"subject":"covers","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":806},"code_location":{"file":"src/revenant/drift/linking.py","line":20},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-6.1/compare_shapes","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-6.1","REQ-6.4"],"subject":"compare_shapes","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":838},"code_location":{"file":"src/revenant/drift/comparison.py","line":61},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-6.1/compare_signatures","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-6.1","REQ-6.3","REQ-6.4"],"subject":"compare_signatures","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":832},"code_location":{"file":"src/revenant/drift/comparison.py","line":29},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-6.1/paired_finding","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-6.1","REQ-6.4","REQ-10.1"],"subject":"paired_finding","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":912},"code_location":{"file":"src/revenant/drift/findings.py","line":67},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-6.2/canonical_annotation","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-6.2","REQ-7.4"],"subject":"canonical_annotation","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":762},"code_location":{"file":"src/revenant/code_scanner/annotations.py","line":27},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-6.2/canonical_default","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-6.2","REQ-7.4"],"subject":"canonical_default","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":765},"code_location":{"file":"src/revenant/code_scanner/annotations.py","line":33},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-7.3/compare_models","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-7.3","REQ-7.4","REQ-7.5"],"subject":"compare_models","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":846},"code_location":{"file":"src/revenant/drift/comparison.py","line":79},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-8.1/dead_findings","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-8.1","REQ-8.2","REQ-10.2","REQ-10.7"],"subject":"dead_findings","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":920},"code_location":{"file":"src/revenant/drift/findings.py","line":94},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-8.3/requirement_findings","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-8.3","REQ-8.4","REQ-10.1"],"subject":"requirement_findings","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":928},"code_location":{"file":"src/revenant/drift/findings.py","line":114},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-8.3/traced_requirement_numbers","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-8.3","REQ-8.4"],"subject":"traced_requirement_numbers","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":872},"code_location":{"file":"src/revenant/drift/linking.py","line":68},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-9.1/ghost_findings","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-9.1","REQ-9.2","REQ-10.2","REQ-10.7"],"subject":"ghost_findings","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":886},"code_location":{"file":"src/revenant/drift/linking.py","line":79},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-10.1/Difference","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-10.1","REQ-10.7","REQ-11.1","REQ-11.3"],"subject":"Difference","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":501},"code_location":{"file":"src/revenant/models.py","line":256},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-10.1/Direction","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-10.1","REQ-10.7","REQ-11.1","REQ-11.3"],"subject":"Direction","kind":"class","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":496},"code_location":{"file":"src/revenant/models.py","line":245},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-10.1/Finding","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-10.1","REQ-10.7","REQ-11.1","REQ-11.3","REQ-20.3"],"subject":"Finding","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":521},"code_location":{"file":"src/revenant/models.py","line":288},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-10.1/FixProposal","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-10.1","REQ-10.7","REQ-11.1","REQ-11.3"],"subject":"FixProposal","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":508},"code_location":{"file":"src/revenant/models.py","line":271},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-10.1/Severity","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-10.1","REQ-14.5"],"subject":"Severity","kind":"class","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":314},"code_location":{"file":"src/revenant/models.py","line":40},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-10.1/Status","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-10.1","REQ-14.5"],"subject":"Status","kind":"class","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":307},"code_location":{"file":"src/revenant/models.py","line":32},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-10.1/finding_id","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-10.1","REQ-10.3"],"subject":"finding_id","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":906},"code_location":{"file":"src/revenant/drift/findings.py","line":60},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-10.4/DifferenceKind","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-10.4","REQ-10.5"],"subject":"DifferenceKind","kind":"class","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":326},"code_location":{"file":"src/revenant/models.py","line":60},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-10.4/severity_of","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-10.4","REQ-10.5"],"subject":"severity_of","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":894},"code_location":{"file":"src/revenant/drift/findings.py","line":48},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-10.6/highest_severity","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-10.6"],"subject":"highest_severity","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":900},"code_location":{"file":"src/revenant/drift/findings.py","line":54},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-11.1/FixPlan","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-11.1","REQ-11.2","REQ-12.3","REQ-12.4"],"subject":"FixPlan","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":944},"code_location":{"file":"src/revenant/models.py","line":424},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-11.1/propose_fixes","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-11.1","REQ-11.2"],"subject":"propose_fixes","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":955},"code_location":{"file":"src/revenant/fixes/proposals.py","line":93},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-12.2/ScanResult","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-13.1","REQ-12.2"],"subject":"ScanResult","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":995},"code_location":{"file":"src/revenant/models.py","line":436},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-12.2/find_fix_plan","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-12.2","REQ-12.5"],"subject":"find_fix_plan","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":1013},"code_location":{"file":"src/revenant/engine.py","line":144},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-12.3/apply_fix_plan","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-12.3","REQ-12.4"],"subject":"apply_fix_plan","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":963},"code_location":{"file":"src/revenant/fixes/applying.py","line":26},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-13.1/scan_project","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-13.1","REQ-13.3","REQ-13.4","REQ-13.8","REQ-15.3"],"subject":"scan_project","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":1005},"code_location":{"file":"src/revenant/engine.py","line":51},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-13.8/ErrorKind","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-14.2","REQ-13.8"],"subject":"ErrorKind","kind":"class","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":541},"code_location":{"file":"src/revenant/models.py","line":309},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-13.8/Report","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-14.2","REQ-13.8","REQ-21.1","REQ-22.2"],"subject":"Report","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":584},"code_location":{"file":"src/revenant/models.py","line":368},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-13.8/ScanError","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-14.2","REQ-13.8"],"subject":"ScanError","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":552},"code_location":{"file":"src/revenant/models.py","line":321},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-13.8/Summary","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-14.2","REQ-13.8"],"subject":"Summary","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":558},"code_location":{"file":"src/revenant/models.py","line":346},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-14.1/render_json","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-14.1","REQ-14.2","REQ-18.4"],"subject":"render_json","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":987},"code_location":{"file":"src/revenant/report/json_report.py","line":21},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-14.3/render_markdown","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-14.3","REQ-14.4","REQ-14.5","REQ-14.6","REQ-14.7","REQ-14.8","REQ-18.3","REQ-19.4"],"subject":"render_markdown","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":979},"code_location":{"file":"src/revenant/report/markdown_report.py","line":30},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-15.3/requirement_sort_key","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-15.3"],"subject":"requirement_sort_key","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":878},"code_location":{"file":"src/revenant/drift/linking.py","line":111},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-16.1/render_class","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-16.1"],"subject":"render_class","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":798},"code_location":{"file":"src/revenant/code_scanner/rendering.py","line":32},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-16.1/render_signature","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-16.1"],"subject":"render_signature","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":795},"code_location":{"file":"src/revenant/code_scanner/rendering.py","line":18},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-18.1/describe_difference","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-18.1","REQ-18.2","REQ-18.5"],"subject":"describe_difference","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":971},"code_location":{"file":"src/revenant/report/wording.py","line":25},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-19.1/ScanWarning","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-19.1","REQ-19.2"],"subject":"ScanWarning","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":624},"code_location":{"file":"src/revenant/models.py","line":336},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-19.1/WarningKind","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-19.1","REQ-19.6"],"subject":"WarningKind","kind":"class","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":616},"code_location":{"file":"src/revenant/models.py","line":330},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-19.1/unattached_comment_warnings","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-19.1","REQ-19.2","REQ-19.6"],"subject":"unattached_comment_warnings","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":716},"code_location":{"file":"src/revenant/code_scanner/source_scanner.py","line":96},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-19.3/mention_unattached_comments","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-19.3"],"subject":"mention_unattached_comments","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":936},"code_location":{"file":"src/revenant/drift/findings.py","line":183},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-20.1/FindingKind","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-20.1"],"subject":"FindingKind","kind":"class","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":475},"code_location":{"file":"src/revenant/models.py","line":48},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-20.2/shape_kind","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-20.2"],"subject":"shape_kind","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":488},"code_location":{"file":"src/revenant/drift/kinds.py","line":12},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-21.2/requirement_titles","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-21.2","REQ-21.3"],"subject":"requirement_titles","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":608},"code_location":{"file":"src/revenant/engine.py","line":137},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-22.1/ContractKind","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-22.1"],"subject":"ContractKind","kind":"class","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":442},"code_location":{"file":"src/revenant/models.py","line":211},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-22.1/ContractTag","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-22.1"],"subject":"ContractTag","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":447},"code_location":{"file":"src/revenant/models.py","line":217},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-22.2/EnforcedCriterion","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-22.2"],"subject":"EnforcedCriterion","kind":"model","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":574},"code_location":{"file":"src/revenant/models.py","line":358},"differences":[],"hint":null,"fixes":[]},{"id":"drift-detector-core/REQ-22.2/enforced_criteria","status":"ALIVE","severity":"none","spec":"drift-detector-core","requirement_ids":["REQ-22.2"],"subject":"enforced_criteria","kind":"function","spec_location":{"file":".kiro/specs/drift-detector-core/design.md","line":602},"code_location":{"file":"src/revenant/engine.py","line":115},"differences":[],"hint":null,"fixes":[]},{"id":"spec-graveyard/REQ-8.2/render_static_page","status":"ALIVE","severity":"none","spec":"spec-graveyard","requirement_ids":["REQ-8.2","REQ-8.3","REQ-12.1","REQ-12.3"],"subject":"render_static_page","kind":"function","spec_location":{"file":".kiro/specs/spec-graveyard/design.md","line":153},"code_location":{"file":"src/revenant/graveyard/page.py","line":29},"differences":[],"hint":null,"fixes":[]},{"id":"spec-graveyard/REQ-9.1/serve","status":"ALIVE","severity":"none","spec":"spec-graveyard","requirement_ids":["REQ-9.1","REQ-9.2","REQ-9.3","REQ-9.5"],"subject":"serve","kind":"function","spec_location":{"file":".kiro/specs/spec-graveyard/design.md","line":208},"code_location":{"file":"src/revenant/graveyard/server.py","line":147},"differences":[],"hint":null,"fixes":[]},{"id":"spec-graveyard/REQ-9.2/render_live_page","status":"ALIVE","severity":"none","spec":"spec-graveyard","requirement_ids":["REQ-9.2","REQ-10.2","REQ-11.1"],"subject":"render_live_page","kind":"function","spec_location":{"file":".kiro/specs/spec-graveyard/design.md","line":163},"code_location":{"file":"src/revenant/graveyard/page.py","line":35},"differences":[],"hint":null,"fixes":[]},{"id":"spec-graveyard/REQ-9.6/create_app","status":"ALIVE","severity":"none","spec":"spec-graveyard","requirement_ids":["REQ-9.6","REQ-10.2","REQ-10.3"],"subject":"create_app","kind":"function","spec_location":{"file":".kiro/specs/spec-graveyard/design.md","line":185},"code_location":{"file":"src/revenant/graveyard/server.py","line":82},"differences":[],"hint":null,"fixes":[]},{"id":"spec-graveyard/REQ-10.1/live_fix","status":"ALIVE","severity":"none","spec":"spec-graveyard","requirement_ids":["REQ-10.1","REQ-10.4","REQ-10.5","REQ-10.6","REQ-10.7"],"subject":"live_fix","kind":"function","spec_location":{"file":".kiro/specs/spec-graveyard/design.md","line":202},"code_location":{"file":"src/revenant/graveyard/server.py","line":45},"differences":[],"hint":null,"fixes":[]},{"id":"spec-graveyard/REQ-10.4/content_version","status":"ALIVE","severity":"none","spec":"spec-graveyard","requirement_ids":["REQ-10.4"],"subject":"content_version","kind":"function","spec_location":{"file":".kiro/specs/spec-graveyard/design.md","line":177},"code_location":{"file":"src/revenant/graveyard/versions.py","line":42},"differences":[],"hint":null,"fixes":[]},{"id":"spec-graveyard/REQ-10.6/LiveFixResult","status":"ALIVE","severity":"none","spec":"spec-graveyard","requirement_ids":["REQ-10.6"],"subject":"LiveFixResult","kind":"model","spec_location":{"file":".kiro/specs/spec-graveyard/design.md","line":191},"code_location":{"file":"src/revenant/graveyard/server.py","line":36},"differences":[],"hint":null,"fixes":[]},{"id":"spec-graveyard/REQ-11.3/layout_stamp","status":"ALIVE","severity":"none","spec":"spec-graveyard","requirement_ids":["REQ-11.3","REQ-11.4"],"subject":"layout_stamp","kind":"function","spec_location":{"file":".kiro/specs/spec-graveyard/design.md","line":171},"code_location":{"file":"src/revenant/graveyard/versions.py","line":28},"differences":[],"hint":null,"fixes":[]}],"errors":[],"warnings":[],"enforced":[]}}</script>
+<script>
+/*
+ * spec-graveyard Requirements 1 to 7, 12.2, 17, 18 and 19: plots and signs, stones by kind, the
+ * headline and tally, filters, search, the keyboard, the drawer, copy actions and, in live mode,
+ * Resurrect. Ported from reference/graveyard-prototype.html. The data comes from the element with
+ * id revenant-data; no other data is read.
+ */
+(function () {
+  "use strict";
+
+  var data = JSON.parse(document.getElementById("revenant-data").textContent);
+  var live = data.live === true;
+  var messages = data.messages || {};
+  var report = data.report;
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  var WORDS = { ALIVE: "Alive", HAUNTED: "Haunted", DEAD: "Dead", GHOST: "Ghost" };
+  var COLOURS = { ALIVE: "var(--lichen)", HAUNTED: "var(--ecto)", DEAD: "var(--oxblood)", GHOST: "var(--wisp)" };
+  var RANK = { DEAD: 0, HAUNTED: 1, ALIVE: 2, GHOST: 3 };
+  var SEVERITY = { high: 0, medium: 1, low: 2, none: 3 };
+  var GLYPH = { function: "\u0192", method: "\u0192", class: "C", model: "{ }", requirement: "\u00a7" };
+  var SHAPE = {
+    function: "M6 92 V30 A28 28 0 0 1 62 30 V92 Z",
+    method: "M6 92 V30 A28 28 0 0 1 62 30 V92 Z",
+    class: "M4 92 V18 L10 10 H58 L64 18 V92 Z",
+    model: "M4 92 V18 L10 10 H58 L64 18 V92 Z",
+    requirement: "M14 92 V58 Q14 50 22 50 H46 Q54 50 54 58 V92 Z"
+  };
+  var POLL_MS = 2000; /* Requirement 11.1 */
+  var RELEASE_MS = 300; /* the ectoplasm lifts away from the haunted stone */
+  var RISE_MS = 500; /* then the stone settles, ALIVE: 0.8 s in all (Requirement 15.2) */
+  var NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+
+  var state = { showAlive: true, query: "", status: "", spec: "", open: null, opener: null, direction: "code", selected: null };
+
+  function items() {
+    return report.findings;
+  }
+
+  function find(id) {
+    return items().find(function (finding) {
+      return finding.id === id;
+    });
+  }
+
+  function esc(text) {
+    return String(text).replace(/[&<>"']/g, function (character) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character];
+    });
+  }
+
+  function ticks(text) {
+    return esc(text).replace(/`([^`]+)`/g, "<code>$1</code>");
+  }
+
+  /* Names break only after an underscore (Requirement 18.2). */
+  function nameHTML(text) {
+    return esc(text).replace(/_/g, "_<wbr>");
+  }
+
+  /* A long name with no underscore cannot break, so it takes a smaller size instead of clipping (Requirement 18.5). */
+  function nameSize(text) {
+    if (text.indexOf("_") !== -1) {
+      return "";
+    }
+    if (text.length > 20) {
+      return " len-xlong";
+    }
+    return text.length > 14 ? " len-long" : "";
+  }
+
+  function requirementParts(id) {
+    return id.replace("REQ-", "").split(".").map(Number);
+  }
+
+  function compareRequirements(first, second) {
+    var a = requirementParts(first);
+    var b = requirementParts(second);
+    for (var index = 0; index < Math.max(a.length, b.length); index += 1) {
+      var difference = (a[index] || 0) - (b[index] || 0);
+      if (difference !== 0) {
+        return difference;
+      }
+    }
+    return 0;
+  }
+
+  /* FNV-1a, 32 bits, over the UTF-8 bytes of the finding ID. The result is in the range 0 to 0.999. */
+  function offsetOf(text) {
+    var bytes = new TextEncoder().encode(text);
+    var hash = 0x811c9dc5;
+    for (var index = 0; index < bytes.length; index += 1) {
+      hash = (hash ^ bytes[index]) >>> 0;
+      hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    return (hash % 1000) / 1000;
+  }
+
+  function plotsOf(list) {
+    var plots = {};
+    list.forEach(function (finding) {
+      if (finding.status === "GHOST") {
+        return;
+      }
+      var lowest = finding.requirement_ids.slice().sort(compareRequirements)[0];
+      var number = requirementParts(lowest)[0];
+      var key = finding.spec + "/REQ-" + number;
+      if (!plots[key]) {
+        plots[key] = { key: key, spec: finding.spec, number: number, items: [] };
+      }
+      plots[key].items.push(finding);
+    });
+    return Object.keys(plots).map(function (key) {
+      var plot = plots[key];
+      plot.worst = Math.min.apply(null, plot.items.map(function (finding) {
+        return RANK[finding.status];
+      }));
+      plot.severity = Math.min.apply(null, plot.items.map(function (finding) {
+        return SEVERITY[finding.severity];
+      }));
+      return plot;
+    });
+  }
+
+  /* Problems first: the worst status, then the highest severity, then the numeric requirement ID (Requirement 4.2). */
+  function problemsFirst(first, second) {
+    return first.worst - second.worst || first.severity - second.severity || first.number - second.number;
+  }
+
+  /* One section per spec, headed by its name, in name order (Requirement 4.1). */
+  function sectionsHTML(list) {
+    var bySpec = {};
+    plotsOf(list).forEach(function (plot) {
+      bySpec[plot.spec] = (bySpec[plot.spec] || []).concat([plot]);
+    });
+    /* Sections sort problems first: by their worst plot, then the highest severity among their plots, then by name. */
+    function sectionRank(spec) {
+      return {
+        worst: Math.min.apply(null, bySpec[spec].map(function (plot) { return plot.worst; })),
+        severity: Math.min.apply(null, bySpec[spec].map(function (plot) { return plot.severity; }))
+      };
+    }
+    return Object.keys(bySpec).sort(function (first, second) {
+      var a = sectionRank(first);
+      var b = sectionRank(second);
+      return a.worst - b.worst || a.severity - b.severity || (first < second ? -1 : first > second ? 1 : 0);
+    }).map(function (spec, index) {
+      var plotList = bySpec[spec].sort(problemsFirst);
+      return (
+        '<section class="spec" aria-labelledby="spec-heading-' + index + '">' +
+        '<h2 class="spec-name" id="spec-heading-' + index + '">' + esc(spec) + "</h2>" +
+        '<div class="spec-plots">' + plotList.map(plotHTML).join("") + "</div></section>"
+      );
+    }).join("");
+  }
+
+  function orderWithin(list) {
+    return list.slice().sort(function (first, second) {
+      return (
+        RANK[first.status] - RANK[second.status] ||
+        SEVERITY[first.severity] - SEVERITY[second.severity] ||
+        (first.subject < second.subject ? -1 : first.subject > second.subject ? 1 : 0)
+      );
+    });
+  }
+
+  function stoneSVG(finding) {
+    var moss = finding.status === "ALIVE" ? '<ellipse class="moss" cx="18" cy="91" rx="10" ry="2.5"/><ellipse class="moss" cx="50" cy="91.5" rx="7" ry="2"/>' : "";
+    var crack = finding.status === "DEAD" ? '<path class="crack" d="M36 14 L30 34 L39 48 L31 66 L37 84"/>' : "";
+    var glyphY = finding.kind === "requirement" ? 76 : 52;
+    return (
+      '<svg width="68" height="94" viewBox="0 0 68 94" aria-hidden="true" focusable="false">' +
+      '<path class="slab" d="' + SHAPE[finding.kind] + '"/>' +
+      '<text class="glyph" x="34" y="' + glyphY + '">' + GLYPH[finding.kind] + "</text>" +
+      moss +
+      crack +
+      "</svg>"
+    );
+  }
+
+  function graveHTML(finding, index) {
+    var classes = ["grave", "status-" + finding.status.toLowerCase()];
+    if (finding.status === "HAUNTED") {
+      classes.push("sev-" + finding.severity);
+    }
+    var label = finding.subject + ": " + WORDS[finding.status].toLowerCase() + ", " + finding.kind;
+    if (finding.status === "HAUNTED" || finding.status === "DEAD") {
+      label += ", " + finding.severity + " severity";
+    }
+    return (
+      '<button type="button" class="' + classes.join(" ") + '" style="--i:' + index + ";--offset:" + offsetOf(finding.id) + '" data-id="' + esc(finding.id) + '" aria-label="' + esc(label) + '">' +
+      (finding.status === "HAUNTED" ? '<span class="ecto" aria-hidden="true"></span>' : "") +
+      stoneSVG(finding) +
+      (finding.status === "DEAD" ? '<span class="pit" aria-hidden="true"></span>' : "") +
+      '<span class="name' + nameSize(finding.subject) + '">' + nameHTML(finding.subject) + "</span>" +
+      '<span class="status-word' + (finding.status === "ALIVE" ? " visually-hidden" : "") + '">' + WORDS[finding.status] + "</span></button>"
+    );
+  }
+
+  function wispHTML(finding) {
+    var claims = finding.requirement_ids.join(", ");
+    return (
+      '<button type="button" class="grave wisp status-ghost" style="--offset:' + offsetOf(finding.id) + '" data-id="' + esc(finding.id) +
+      '" aria-label="' + esc(finding.subject + ": ghost, claims " + claims) + '">' +
+      '<span class="orb" aria-hidden="true"></span>' +
+      '<span><span class="name">' + nameHTML(finding.subject) + "<small>claims " + esc(claims) + "</small></span>" +
+      '<span class="status-word">' + WORDS.GHOST + "</span></span></button>"
+    );
+  }
+
+  function plotHTML(plot) {
+    var title = (report.requirement_titles || {})[plot.key];
+    var stones = orderWithin(plot.items).map(graveHTML).join("");
+    return (
+      '<div class="plot" data-plot="' + esc(plot.key) + '">' +
+      '<div class="plot-stones">' + stones + "</div>" +
+      '<div class="ground" aria-hidden="true"></div>' +
+      '<div class="sign"><b>REQ-' + plot.number + "</b>" + (title ? "<span>" + esc(title) + "</span>" : "") +
+      (isEnforced(plot.key) ? '<em class="seal"><i class="seal-ring" aria-hidden="true"></i>Enforced</em>' : "") +
+      "</div></div>"
+    );
+  }
+
+  /* Requirement-level findings are "requirements"; every other kind is an "interface" (Requirement 19.5). */
+  function nounOf(finding) {
+    return finding.kind === "requirement" ? "requirement" : "interface";
+  }
+
+  function headline() {
+    if (report.errors && report.errors.length) {
+      return "The scan has errors, so no findings are shown.";
+    }
+    var groups = {};
+    var ghosts = 0;
+    items().forEach(function (finding) {
+      if (finding.status === "GHOST") {
+        ghosts += 1;
+      } else if (finding.status === "HAUNTED" || finding.status === "DEAD") {
+        var key = finding.status + "|" + nounOf(finding);
+        groups[key] = (groups[key] || 0) + 1;
+      }
+    });
+    var clauses = [];
+    var stated = null;
+    ["HAUNTED", "DEAD"].forEach(function (status) {
+      ["interface", "requirement"].forEach(function (noun) {
+        var count = groups[status + "|" + noun] || 0;
+        if (count) {
+          var verb = count === 1 ? " is " : " are ";
+          var plural = count === 1 ? noun : noun + "s";
+          /* the noun is stated once: a later clause with the same noun drops it (Requirement 19.5) */
+          clauses.push(stated === noun ? word(count) + verb + status.toLowerCase() : word(count) + " " + plural + verb + status.toLowerCase());
+          stated = noun;
+        }
+      });
+    });
+    if (ghosts) {
+      clauses.push(word(ghosts) + (ghosts === 1 ? " ghost wanders" : " ghosts wander") + " outside the fence");
+    }
+    if (clauses.length === 0) {
+      return "Everything is alive. Rest easy.";
+    }
+    var sentence = clauses.length === 1 ? clauses[0] : clauses.slice(0, -1).join(", ") + (clauses.length === 2 ? " and " : ", and ") + clauses[clauses.length - 1];
+    return sentence.charAt(0).toUpperCase() + sentence.slice(1) + ".";
+  }
+
+  function word(count) {
+    return count <= 10 ? NUMBERS[count] : String(count);
+  }
+
+  function countsOf() {
+    var counts = { ALIVE: 0, HAUNTED: 0, DEAD: 0, GHOST: 0 };
+    items().forEach(function (finding) {
+      counts[finding.status] += 1;
+    });
+    return counts;
+  }
+
+  /* The tally numbers are built once, so that their changes can be tweened. */
+  function buildTally() {
+    var line = document.getElementById("tally");
+    line.innerHTML =
+      ["ALIVE", "HAUNTED", "DEAD", "GHOST"]
+        .map(function (status) {
+          return '<span><i style="background:' + COLOURS[status] + '"></i><b data-count="' + status + '">0</b> ' + WORDS[status].toLowerCase() + "</span>";
+        })
+        .join("") +
+      '<span class="enforced-tally" id="enforced-tally" hidden><i class="seal-ring" aria-hidden="true"></i><b data-count="ENFORCED">0</b> enforced</span>';
+  }
+
+  /* Contracts (contracts Requirement 7): the criteria that a runtime contract enforces. */
+  function enforced() {
+    return report.enforced || [];
+  }
+
+  function enforcedCriteria() {
+    var ids = [];
+    enforced().forEach(function (item) {
+      if (ids.indexOf(item.requirement_id) === -1) {
+        ids.push(item.requirement_id);
+      }
+    });
+    return ids;
+  }
+
+  function isEnforced(plotKey) {
+    return enforced().some(function (item) {
+      return item.requirement_id === plotKey || item.requirement_id.indexOf(plotKey + ".") === 0;
+    });
+  }
+
+  function contractsOf(finding) {
+    if (!finding.code_location) {
+      return [];
+    }
+    return enforced().filter(function (item) {
+      return item.subject === finding.subject && item.location.file === finding.code_location.file;
+    });
+  }
+
+  /* The untraced count is a disclosure: a button that opens the list of IDs (Requirements 3.5 and 20.2). */
+  function buildUntraced() {
+    document.getElementById("untraced").innerHTML =
+      '<button type="button" class="disclosure" id="untraced-toggle" aria-expanded="false" aria-controls="untraced-list">Untraced: <b data-count="UNTRACED">0</b> <span id="untraced-word">requirements</span></button>' +
+      '<ul class="untraced-list" id="untraced-list" hidden></ul>';
+    document.getElementById("untraced-toggle").addEventListener("click", function (event) {
+      var open = event.currentTarget.getAttribute("aria-expanded") !== "true";
+      event.currentTarget.setAttribute("aria-expanded", String(open));
+      document.getElementById("untraced-list").hidden = !open;
+    });
+  }
+
+  function setCount(element, value, animate) {
+    var from = Number(element.textContent) || 0;
+    if (!animate || reduced.matches || from === value) {
+      element.textContent = String(value);
+      return;
+    }
+    var started = performance.now();
+    function frame(now) {
+      var progress = Math.min(1, (now - started) / 400);
+      element.textContent = String(Math.round(from + (value - from) * progress));
+      if (progress < 1) {
+        requestAnimationFrame(frame);
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function updateHeader(animate) {
+    var counts = countsOf();
+    document.getElementById("epitaph").textContent = headline();
+    Object.keys(counts).forEach(function (status) {
+      setCount(document.querySelector('[data-count="' + status + '"]'), counts[status], animate);
+    });
+    setCount(document.querySelector('[data-count="UNTRACED"]'), report.summary.untraced, animate);
+    var enforcedCount = enforcedCriteria().length;
+    document.getElementById("enforced-tally").hidden = enforcedCount === 0;
+    setCount(document.querySelector('[data-count="ENFORCED"]'), enforcedCount, animate);
+    document.getElementById("untraced-word").textContent = report.summary.untraced === 1 ? "requirement" : "requirements";
+    document.getElementById("untraced-list").innerHTML = (report.summary.untraced_requirements || []).map(function (id) {
+      return "<li>" + esc(id) + "</li>";
+    }).join("");
+  }
+
+  function visibleStones() {
+    return Array.prototype.slice.call(document.querySelectorAll(".grave")).filter(function (element) {
+      return !element.classList.contains("filtered");
+    });
+  }
+
+  function applyFilters() {
+    var query = state.query.trim().toLowerCase();
+    var shown = 0;
+    document.querySelectorAll(".grave").forEach(function (element) {
+      var finding = find(element.dataset.id);
+      var haystack = (finding.subject + " " + finding.requirement_ids.join(" ") + " " + finding.id + " " + (finding.code_location ? finding.code_location.file : "")).toLowerCase();
+      var hidden =
+        (!state.showAlive && finding.status === "ALIVE") ||
+        (state.status !== "" && finding.status !== state.status) ||
+        (state.spec !== "" && finding.spec !== state.spec) ||
+        (query !== "" && haystack.indexOf(query) === -1);
+      element.classList.toggle("filtered", hidden);
+      if (!hidden) {
+        shown += 1;
+      }
+    });
+    document.querySelectorAll(".plot").forEach(function (plot) {
+      plot.classList.toggle("filtered", plot.querySelector(".grave:not(.filtered)") === null);
+    });
+    document.getElementById("count").textContent = shown + " of " + items().length + " findings shown";
+    rovingFocus();
+  }
+
+  /* One stone or wisp is in the tab order. The arrow keys move it through the visible ones. */
+  function rovingFocus() {
+    var stones = visibleStones();
+    var selected = stones.find(function (element) {
+      return element.dataset.id === state.selected;
+    }) || stones[0];
+    document.querySelectorAll(".grave").forEach(function (element) {
+      element.tabIndex = element === selected ? 0 : -1;
+    });
+    state.selected = selected ? selected.dataset.id : null;
+  }
+
+  /* A scan with errors shows the errors in place of the findings, as the CLI does (Requirement 11.6). */
+  function errorsHTML() {
+    return (
+      '<div class="scan-errors" role="alert"><p>Revenant could not read the project. Fix these, and the graveyard comes back on its own.</p><ul>' +
+      report.errors.map(function (error) {
+        var where = error.location ? error.location.file + ":" + error.location.line : "";
+        return "<li>" + (where ? "<code>" + esc(where) + "</code> " : "") + ticks(error.message) + "</li>";
+      }).join("") +
+      "</ul></div>"
+    );
+  }
+
+  function render(entrance) {
+    var plots = document.getElementById("plots");
+    plots.innerHTML = report.errors && report.errors.length ? errorsHTML() : sectionsHTML(items());
+    var ghosts = items().filter(function (finding) {
+      return finding.status === "GHOST";
+    });
+    document.getElementById("wisps").innerHTML = ghosts.length ? ghosts.map(wispHTML).join("") : '<p class="empty-fence">No ghosts tonight.</p>';
+    document.getElementById("graveyard-yard").classList.toggle("no-ghosts", ghosts.length === 0);
+    document.getElementById("graveyard-yard").classList.toggle("settled", !entrance);
+    applyFilters();
+  }
+
+  function diffHTML(text) {
+    return text
+      .split("\n")
+      .filter(function (line, index, lines) {
+        return !(index === lines.length - 1 && line === "");
+      })
+      .map(function (line) {
+        var kind = /^(\+\+\+|---|@@)/.test(line) ? "meta" : line.charAt(0) === "+" ? "add" : line.charAt(0) === "-" ? "del" : "";
+        return '<div class="' + kind + '">' + (esc(line) || " ") + "</div>";
+      })
+      .join("");
+  }
+
+  function drawerHTML(finding) {
+    var reqs = finding.requirement_ids.join(", ");
+    var detail = finding.status === "ALIVE" || finding.severity === "none" ? "" : ", " + finding.severity + " severity";
+    var body =
+      '<button type="button" class="close" id="d-close" aria-label="Close">\u2715</button>' +
+      '<div class="state"><i style="background:' + COLOURS[finding.status] + '"></i>' + WORDS[finding.status] + detail + "</div>" +
+      '<h2 id="d-title">' + nameHTML(finding.subject) + "</h2>" +
+      '<p class="where">' + (finding.status === "GHOST" ? "Claims " : "Implements ") + esc(reqs) + (finding.spec ? " in " + esc(finding.spec) : "") + "</p>";
+    var sentences = messages[finding.id] || [];
+    if (finding.status === "HAUNTED" && sentences.length) {
+      body += "<h3>What drifted</h3><ul class=\"changes\">" + sentences.map(function (sentence) {
+        return "<li>" + ticks(sentence) + "</li>";
+      }).join("") + "</ul>";
+    }
+    if (finding.hint) {
+      body += "<h3>What to do</h3><p class=\"hint\">" + ticks(finding.hint) + "</p>";
+    }
+    body += "<h3>Where</h3><div class=\"locs\">";
+    if (finding.spec_location) {
+      body += "<span>Spec</span><code>" + esc(finding.spec_location.file) + ":" + finding.spec_location.line + "</code>";
+    }
+    if (finding.code_location) {
+      body += "<span>Code</span><code>" + esc(finding.code_location.file) + ":" + finding.code_location.line + "</code>";
+    }
+    body += "</div>";
+    var contracts = contractsOf(finding);
+    if (contracts.length) {
+      body += '<h3>Contracts</h3><ul class="contracts">' + contracts.map(function (item) {
+        return "<li>" + (item.kind === "requires" ? "Precondition" : "Postcondition") + " enforces <code>" + esc(item.requirement_id) + "</code></li>";
+      }).join("") + "</ul>";
+    }
+    if (finding.status === "HAUNTED" && finding.fixes.length) {
+      body +=
+        "<h3>Bring it back</h3>" +
+        '<div class="choice" role="group" aria-label="Which side is right?">' +
+        '<button type="button" data-direction="code" aria-pressed="true">Update code<small>The spec is right</small></button>' +
+        '<button type="button" data-direction="spec" aria-pressed="false">Update spec<small>The code is right</small></button>' +
+        "</div>" +
+        '<div class="diff" id="d-diff"></div>' +
+        '<div class="notes" id="d-notes"></div>' +
+        '<p class="command" id="d-command"></p>' +
+        '<div class="actions">' +
+        (live
+          ? '<button type="button" class="primary" id="d-resurrect">Resurrect</button>'
+          : '<button type="button" class="ghostbtn" id="d-copy-command">Copy command</button>' +
+            '<button type="button" class="ghostbtn" id="d-copy-diff">Copy diff</button>') +
+        "</div>";
+    }
+    return body;
+  }
+
+  function proposalFor(finding) {
+    return finding.fixes.find(function (fix) {
+      return fix.direction === state.direction;
+    });
+  }
+
+  function showDirection(finding) {
+    var fix = proposalFor(finding);
+    if (!fix) {
+      return;
+    }
+    document.getElementById("d-diff").innerHTML = diffHTML(fix.diff);
+    document.getElementById("d-notes").innerHTML = fix.notes.map(function (note) {
+      return "<p>" + ticks(note) + "</p>";
+    }).join("");
+    document.getElementById("d-command").innerHTML = "<code>revenant fix " + esc(finding.id) + " --direction " + state.direction + " --apply</code>";
+    document.querySelectorAll("#drawer .choice button").forEach(function (button) {
+      button.setAttribute("aria-pressed", String(button.dataset.direction === state.direction));
+    });
+  }
+
+  function openDrawer(id, opener) {
+    var finding = find(id);
+    if (!finding) {
+      return;
+    }
+    state.open = id;
+    state.opener = opener;
+    var drawer = document.getElementById("drawer");
+    drawer.innerHTML = drawerHTML(finding);
+    drawer.classList.add("open");
+    document.getElementById("veil").classList.add("open");
+    drawer.focus();
+    document.getElementById("d-close").addEventListener("click", closeDrawer);
+    if (finding.status === "HAUNTED" && finding.fixes.length) {
+      document.querySelectorAll("#drawer .choice button").forEach(function (button) {
+        button.addEventListener("click", function () {
+          state.direction = button.dataset.direction;
+          showDirection(finding);
+        });
+      });
+      showDirection(finding);
+      bindActions(finding);
+    }
+  }
+
+  function bindActions(finding) {
+    if (live) {
+      document.getElementById("d-resurrect").addEventListener("click", function (event) {
+        resurrect(finding, event.currentTarget);
+      });
+      return;
+    }
+    document.getElementById("d-copy-command").addEventListener("click", function () {
+      copy("revenant fix " + finding.id + " --direction " + state.direction + " --apply", "Command");
+    });
+    document.getElementById("d-copy-diff").addEventListener("click", function () {
+      copy(proposalFor(finding).diff, "Diff");
+    });
+  }
+
+  function closeDrawer() {
+    document.getElementById("drawer").classList.remove("open");
+    document.getElementById("veil").classList.remove("open");
+    state.open = null;
+    if (state.opener && document.contains(state.opener)) {
+      state.opener.focus();
+    }
+  }
+
+  function copy(text, label) {
+    if (!navigator.clipboard || !navigator.clipboard.writeText) {
+      toast("The clipboard is not available here. The text is on the page.");
+      return;
+    }
+    navigator.clipboard.writeText(text).then(
+      function () {
+        toast(label + " copied.");
+      },
+      function () {
+        toast("The clipboard refused the copy. The text is on the page.");
+      }
+    );
+  }
+
+  /* Live mode only: the server applies the fix and returns the rescanned report (Requirement 10.1). */
+  function resurrect(finding, button) {
+    button.disabled = true;
+    fetch("/api/fix", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Revenant-Token": data.token },
+      body: JSON.stringify({ finding_id: finding.id, direction: state.direction, version: data.version })
+    })
+      .then(function (response) {
+        return response.json().then(function (body) {
+          return { ok: response.ok, status: response.status, body: body };
+        });
+      })
+      .then(function (result) {
+        if (!result.ok || !result.body.report) {
+          toast(refusal(result));
+          button.disabled = false;
+          if (result.status === 409) {
+            closeDrawer();
+            refreshNow().catch(function () {
+              /* the next poll tries again */
+            });
+          }
+          return;
+        }
+        var direction = state.direction;
+        var stone = stoneFor(finding.id);
+        closeDrawer();
+        var swap = function () {
+          applyReport(result.body);
+          var now = find(finding.id);
+          if (now && now.status === "ALIVE") {
+            toast(finding.subject + " is alive again. " + (direction === "code" ? "The code" : "The spec") + " was updated.");
+          }
+        };
+        if (stone && !reduced.matches) {
+          stone.classList.add("releasing");
+          setTimeout(swap, RELEASE_MS);
+        } else {
+          swap();
+        }
+      })
+      .catch(function () {
+        toast("The fix did not reach the server.");
+        button.disabled = false;
+      });
+  }
+
+  function refusal(result) {
+    if (result.status === 409) {
+      return "The files changed since this page last scanned. The graveyard now shows them as they are.";
+    }
+    if (result.status === 403) {
+      return "The server refused the request.";
+    }
+    return result.body.message || "The fix could not be applied.";
+  }
+
+  function stoneFor(id) {
+    return document.querySelector('.grave[data-id="' + CSS.escape(id) + '"]');
+  }
+
+  /* Live mode: take a rescanned report. Findings whose status changed are animated; the rest stay as they are (Requirement 11.5). */
+  function applyReport(next) {
+    var before = {};
+    items().forEach(function (finding) {
+      before[finding.id] = finding.status;
+    });
+    report = next.report;
+    messages = next.messages || {};
+    data.version = next.version;
+    if (state.open !== null) {
+      var open = find(state.open);
+      if (!open || open.status !== before[state.open]) {
+        closeDrawer();
+      }
+    }
+    fillSelects();
+    document.getElementById("status-filter").value = state.status;
+    document.getElementById("spec-filter").value = state.spec;
+    updateHeader(true);
+    render(false);
+    items().forEach(function (finding) {
+      if (before[finding.id] === undefined || before[finding.id] === finding.status) {
+        return;
+      }
+      var stone = stoneFor(finding.id);
+      if (!stone || reduced.matches) {
+        return;
+      }
+      var effect = finding.status === "ALIVE" ? "rising" : "changed";
+      stone.classList.add(effect);
+      setTimeout(function () {
+        stone.classList.remove(effect);
+      }, RISE_MS);
+    });
+  }
+
+  /* Live mode: ask whether any project file changed, and fetch the report only when it did (Requirements 11.1 to 11.4). */
+  var lastStamp = null;
+  var polling = false;
+
+  function getJSON(url) {
+    return fetch(url, { cache: "no-store" }).then(function (response) {
+      if (!response.ok) {
+        throw new Error(url + " answered " + response.status);
+      }
+      return response.json();
+    });
+  }
+
+  function refreshNow() {
+    return getJSON("/api/report").then(function (next) {
+      if (next.version !== data.version) {
+        applyReport(next);
+      }
+    });
+  }
+
+  function poll() {
+    if (polling) {
+      return;
+    }
+    polling = true;
+    getJSON("/api/layout")
+      .then(function (body) {
+        if (body.stamp === lastStamp) {
+          return null;
+        }
+        lastStamp = body.stamp;
+        return refreshNow();
+      })
+      .catch(function () {
+        /* The server may be restarting; the next poll tries again. */
+      })
+      .then(function () {
+        polling = false;
+      });
+  }
+
+  function startPolling() {
+    setInterval(function () {
+      if (!document.hidden) {
+        poll();
+      }
+    }, POLL_MS);
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) {
+        poll();
+      }
+    });
+    poll();
+  }
+
+  var toastTimer = null;
+  function toast(message) {
+    var element = document.getElementById("toast");
+    element.textContent = message;
+    element.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      element.classList.remove("show");
+    }, 3200);
+  }
+
+  /* Move from the stone that has focus, so the arrow keys follow the reader's position. */
+  function moveSelection(from, step) {
+    var stones = visibleStones();
+    if (stones.length === 0) {
+      return;
+    }
+    var index = stones.indexOf(from);
+    var next = stones[(Math.max(index, 0) + step + stones.length) % stones.length];
+    state.selected = next.dataset.id;
+    rovingFocus();
+    next.focus();
+  }
+
+  function bindControls() {
+    var yard = document.getElementById("graveyard-yard");
+    yard.addEventListener("click", function (event) {
+      var stone = event.target.closest(".grave");
+      if (stone) {
+        openDrawer(stone.dataset.id, stone);
+      }
+    });
+    yard.addEventListener("keydown", function (event) {
+      if (event.target.classList && event.target.classList.contains("grave") && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+        event.preventDefault();
+        moveSelection(event.target, event.key === "ArrowDown" ? 1 : -1);
+      }
+    });
+    document.addEventListener("keydown", function (event) {
+      var tag = document.activeElement ? document.activeElement.tagName : "";
+      if (event.key === "Escape" && state.open !== null) {
+        closeDrawer();
+      } else if (event.key === "/" && tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") {
+        event.preventDefault();
+        document.getElementById("search").focus();
+      }
+    });
+    document.getElementById("veil").addEventListener("click", closeDrawer);
+    document.getElementById("search").addEventListener("input", function (event) {
+      state.query = event.target.value;
+      applyFilters();
+    });
+    document.getElementById("status-filter").addEventListener("change", function (event) {
+      state.status = event.target.value;
+      applyFilters();
+    });
+    document.getElementById("spec-filter").addEventListener("change", function (event) {
+      state.spec = event.target.value;
+      applyFilters();
+    });
+    document.getElementById("toggle-alive").addEventListener("click", function (event) {
+      state.showAlive = !state.showAlive;
+      event.currentTarget.setAttribute("aria-pressed", String(!state.showAlive));
+      applyFilters();
+    });
+  }
+
+  function fillSelects() {
+    var statuses = [["", "All statuses"], ["ALIVE", "Alive"], ["HAUNTED", "Haunted"], ["DEAD", "Dead"], ["GHOST", "Ghost"]];
+    document.getElementById("status-filter").innerHTML = statuses
+      .map(function (option) {
+        return '<option value="' + option[0] + '">' + option[1] + "</option>";
+      })
+      .join("");
+    var specs = [];
+    items().forEach(function (finding) {
+      if (finding.spec && specs.indexOf(finding.spec) === -1) {
+        specs.push(finding.spec);
+      }
+    });
+    specs.sort();
+    document.getElementById("spec-filter").innerHTML = ['<option value="">All specs</option>']
+      .concat(specs.map(function (spec) {
+        return '<option value="' + esc(spec) + '">' + esc(spec) + "</option>";
+      }))
+      .join("");
+    document.getElementById("brand-spec").textContent = specs.length ? "watching " + specs.join(", ") : "watching";
+  }
+
+  fillSelects();
+  buildTally();
+  buildUntraced();
+  bindControls();
+  render(true);
+  updateHeader(false);
+  if (live) {
+    startPolling();
+  }
+})();
+
+</script>
+</body>
+</html>
