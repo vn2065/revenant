@@ -12,7 +12,7 @@ Working rules for every task:
 - Never change the seeded drift on the `haunted` branch (see `examples.md`). Demos run on temporary copies.
 - Rebase `haunted` onto `main` after each commit on `main`, and check that `git diff --stat main haunted` lists only the two seeded files.
 
-- [ ] 1. Static report
+- [x] 1. Static report
 
 - [x] 1.1 Page template and data
   - `graveyard/page.py`: `render_static_page` fills the template with one compact JSON object, escaped for use inside a script element (`<`, `>`, `&`, U+2028 and U+2029 become `\uXXXX`). `graveyard/assets/graveyard.html`, `graveyard.css` and `graveyard.js` hold the skeleton, the styles and the script, each with its requirements in a comment at the top.
@@ -29,7 +29,7 @@ Working rules for every task:
   - Tests with `CliRunner`: the output starts with `<!doctype html>`; exit codes 0, 1 and 2 follow the findings and errors; a generated report of 200 findings is smaller than 300 KB; the module imports no FastAPI or uvicorn.
   - _Requirements: 8.1, 8.6, 13.1, 14.1_
 
-- [ ] 2. Page behaviour (redesign)
+- [x] 2. Page behaviour (redesign)
 
 The redesign ports `reference/graveyard-prototype.html` and replaces the first version of the visuals. Task 2.1 of the first plan (status appearance, commit 37652d2) is superseded by tasks 2.3 and 2.4 below.
 
@@ -113,7 +113,7 @@ The redesign ports `reference/graveyard-prototype.html` and replaces the first v
   - Browser test on the static report of the example, with the checks of tasks 2.3 to 2.8 (except live resurrection and live updates).
   - _Requirements: 8.5_
 
-- [ ] 3. Live server
+- [x] 3. Live server
 
 - [x] 3.1 Routes, Host and Origin checks, and the token
   - `graveyard/server.py`: `create_app` with `GET /`, `GET /api/layout` and `GET /api/report`, and `POST /api/fix` (task 3.3). A middleware refuses any Host that is not `127.0.0.1:<port>` or `localhost:<port>`. The fix route refuses a foreign Origin, and a missing or wrong token (`X-Revenant-Token`, compared with `secrets.compare_digest`).

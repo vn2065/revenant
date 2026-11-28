@@ -15,7 +15,7 @@ Working rules for every task:
 - Change a design declaration in the same commit as its code. The design conformance tests compare each tagged function's signature and tags with its `Implements:` line, so a declaration that changes ahead of its code fails the suite. The `render_markdown` declaration therefore changes in task 3.6 (REQ-18.3) and task 3.7 (`show_alive`, REQ-14.6 to 14.8).
 - Keep tagged test fixtures out of reach of a scan of this repository: put them in source strings, temporary files, or inside test functions, never as top-level tagged definitions in a test module. Test files contain `REQ-`, so they pass the pre-filter and are scanned.
 
-- [ ] 1. Slice 1 (target: Nov 11): parse specs, read `@implements` tags, detect signature drift, report in Markdown
+- [x] 1. Slice 1 (target: Nov 11): parse specs, read `@implements` tags, detect signature drift, report in Markdown
 
 - [x] 1.1 Set up the project
   - Use the installed Python 3.11 (`py -3.11`). No new Python install is needed.
@@ -108,7 +108,7 @@ Working rules for every task:
   - From here on, keep the hook on while working on this repository, and check its summary after each task.
   - _Requirements: 13.1, 14.3_
 
-- [ ] 3. Slice 2 (target: Nov 16): schema drift, DEAD, GHOST, UNTRACED, comment tags, trailing comment tags, plain-language differences, `--show-alive`, warnings for unattached and trailing spec comments, JSON report
+- [x] 3. Slice 2 (target: Nov 16): schema drift, DEAD, GHOST, UNTRACED, comment tags, trailing comment tags, plain-language differences, `--show-alive`, warnings for unattached and trailing spec comments, JSON report
 
 - [x] 3.1 Extract model fields
   - Extend `extract_class`: Pydantic and dataclass detection, field rules (`ClassVar`, `_` names and `model_config` skipped), and the default and default-factory table.
@@ -184,7 +184,7 @@ Working rules for every task:
   - In a copy, separate one `# spec:` comment from its definition with a blank line: one warning with its file and line appears, and the exit code is the same as before the edit.
   - _Requirements: 13.6, 13.7, 13.9, 14.1, 14.3, 14.6, 14.7, 18.3, 19.5_
 
-- [ ] 4. Slice 3 (target: Nov 18): code-direction fixes with verification
+- [x] 4. Slice 3 (target: Nov 18): code-direction fixes with verification
 
 - [x] 4.1 Render signatures and classes
   - `code_scanner/rendering.py`: one-line and wrapped signatures, `/` and `*` markers, and field lines for Pydantic models and dataclasses.
@@ -220,7 +220,7 @@ Working rules for every task:
   - In a temporary copy of candy_ledger with one signature drift: `revenant fix <id> --direction code --path <copy>` prints a diff. `git apply` it inside the copy, scan again: ALIVE, exit 0.
   - _Requirements: 11.5, 12.2_
 
-- [ ] 5. Slice 4 (target: Nov 19): spec-direction fixes and `fix --apply`
+- [x] 5. Slice 4 (target: Nov 19): spec-direction fixes and `fix --apply`
 
 - [x] 5.1 Build and verify spec-direction proposals
   - `fixes/proposals.py`, `spec` direction: patch the block's Python text, splice it back between the fences in `design.md`, re-extract, and require equality with the code.
@@ -241,7 +241,7 @@ Working rules for every task:
   - In a temporary copy of candy_ledger with one signature drift and one schema drift: fix the first with `--direction spec --apply` and the second with `--direction code --apply`, then scan: only ALIVE findings, exit 0.
   - _Requirements: 11.5, 12.3_
 
-- [ ] 6. Slice 5 (target: Nov 20): haunted branch, seeded drift, end-to-end tests, remaining property tests
+- [x] 6. Slice 5 (target: Nov 20): haunted branch, seeded drift, end-to-end tests, remaining property tests
 
 - [x] 6.1 Write SEEDED_DRIFT.md
   - On the main branch, write `examples/candy_ledger/SEEDED_DRIFT.md` listing the four drifts to be seeded on `haunted` and the finding ID, status and severity each must produce.
