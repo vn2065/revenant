@@ -24,7 +24,8 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 | Commit | Task | Result |
 | --- | --- | --- |
-| pending | Housekeeping | README: the note to edit the MCP `command` path is gone, because the config now uses a relative path |
+| pending | Publishing | Public repository https://github.com/vn2065/revenant (description, and the topics kiro, kiroween, spec-driven-development, mcp, python, hackathon). `main` (024a76b) and `haunted` (f5cab7d) pushed after a full local run (1,594 passed); every commit has Vishwa as its only author and committer. GitHub Pages from `main` → `/docs` at https://vn2065.github.io/revenant/, first build succeeded. The first push started no CI run, so `ci.yml` gains `workflow_dispatch:`, and this commit's push runs CI |
+| 024a76b | Housekeeping | README: the note to edit the MCP `command` path is gone, because the config now uses a relative path |
 | cb80431 | Housekeeping | `.kiro/settings/mcp.json` uses the relative command `.venv\Scripts\revenant.exe` (edited by the user). Kiro restarted the server from the project folder, and `revenant_scan` on examples/candy_ledger returned 8 ALIVE from chat |
 | 3979498 | Housekeeping | `docs/revenant.html` regenerated with `revenant scan . --format html` (written through `cmd` so the bytes are the CLI's own): ALIVE 109 in place of 100, with the mcp-server section. Two runs give identical bytes |
 | 94f7b96 | Housekeeping | Checkboxes: mcp-server tasks 1 to 8; the parent tasks of drift-detector-core (1, 3, 4, 5, 6) and spec-graveyard (1, 2, 3), whose subtasks are all done. spec-graveyard task 4 stays open, because 4.4 (browser matrix) is not done |
@@ -307,7 +308,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 - Fix requests need the token, an Own-origin Origin header (when present) and a Host header of 127.0.0.1 or localhost with the server's port. The Host check was added by us against DNS rebinding. Reason: a page in another tab can send cross-origin POSTs without reading the token.
 - A fix is refused (409) when the content version differs from the version the page shows. The version is a SHA-256 of file contents, so the check does not depend on modification times.
 - Polling uses file names and modification times (cheap); the fix check uses content hashes (exact). The page stops polling while its tab is hidden.
-- The static report is built by CI from the `haunted` branch and published with GitHub Pages. Pages is enabled when the repository goes public.
+- The static report is built from the `haunted` branch, and CI checks that `docs/index.html` matches it. GitHub Pages serves `main` → `/docs` at https://vn2065.github.io/revenant/.
 - Flicker is 0.5, 1 and 2 per second, with opacity dips of 15%, 30% and 50%, eased. Nothing flashes more than three times a second (WCAG 2.3.1).
 - Playwright uses the installed Edge locally (`channel="msedge"`) and downloads Chromium only in CI. Browser support: latest Chrome, Edge and Firefox; Safari best-effort.
 
@@ -355,7 +356,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 ## Next
 
-1. Rebase `haunted` onto main after each main commit; `git diff --stat main haunted` must list only the two seeded files.
+1. Rebase `haunted` onto main after each main commit; `git diff --stat main haunted` must list only the two seeded files. Since the repository is public, push it with `git push --force-with-lease origin haunted`.
 2. Verify the save hook: open a new session, save a `.py` file, and check that the summary shows. If not, switch the hook to an agent action.
 3. spec-graveyard delivery (4.1 to 4.5): CI workflow (use `REVENANT_BROWSER_CHANNEL=chromium`), `docs/` from haunted, README, browser matrix, demo checkpoint.
 4. Write-up and video (see the director's script). The Kiro Crew App stays deferred unless time remains.
