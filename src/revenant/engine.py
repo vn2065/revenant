@@ -18,6 +18,7 @@ from revenant.code_scanner.source_scanner import scan_source, unattached_comment
 from revenant.drift.findings import dead_findings, mention_unattached_comments, paired_finding, requirement_findings
 from revenant.drift.linking import ambiguous_reference_errors, candidate_specs, ghost_findings, requirement_sort_key, spec_index
 from revenant.drift.pairing import pair_declarations
+from revenant.fixes.applying import ApplyError, apply_fix_plan
 from revenant.fixes.proposals import FixError, FixUnavailable, propose_fixes
 from revenant.models import (
     CodeElement,
@@ -147,6 +148,44 @@ def find_fix_plan(result: ScanResult, finding_id: str, direction: Direction) -> 
         if plan.proposal.finding_id == finding_id and plan.proposal.direction is direction:
             return plan
     return None
+
+
+class FixRefused(Exception):
+    """A fix cannot be given or written. `errors` holds the scan's errors when the scan itself failed."""
+
+    def __init__(self, message: str, errors: tuple[ScanError, ...] = ()) -> None:
+        super().__init__(message)
+        self.errors = errors
+
+
+@implements("mcp-server/REQ-4.2", "mcp-server/REQ-4.4", "mcp-server/REQ-4.5", "mcp-server/REQ-5.2")
+def fix_finding(project_root: Path, finding_id: str, direction: Direction, apply: bool) -> FixPlan:
+    """Return the fix for one HAUNTED finding in one direction. With `apply`, write it to its file first.
+
+    This is the only fix path: `revenant fix` and the MCP fix tool both call it, so they cannot disagree.
+    A fresh scan runs on every call. Without `apply`, nothing is written.
+
+    Raises:
+        FixRefused: the scan has errors, the ID is unknown, the finding is not HAUNTED, the direction has no
+            proposal, or the file changed since the scan or cannot be written. Nothing is written in any case.
+    """
+    result = scan_project(project_root)
+    if result.report.errors:
+        raise FixRefused("the scan reports errors, so no fix is offered.", result.report.errors)
+    finding = next((item for item in result.report.findings if item.id == finding_id), None)
+    if finding is None:
+        raise FixRefused(f"no finding has the ID `{finding_id}`. Run `revenant scan` to list the IDs.")
+    if finding.status is not Status.HAUNTED:
+        raise FixRefused(f"`{finding_id}` is {finding.status.value}, and only HAUNTED findings have a fix.")
+    plan = find_fix_plan(result, finding_id, direction)
+    if plan is None:
+        raise FixRefused(f"no {direction.value} fix is available for `{finding_id}`. {finding.hint or ''}".rstrip())
+    if apply:
+        try:
+            apply_fix_plan(project_root, plan)
+        except ApplyError as error:
+            raise FixRefused(str(error)) from error
+    return plan
 
 
 def _attach_proposals(

@@ -35,10 +35,9 @@ def candy_project(tmp_path: Path):  # type: ignore[no-untyped-def]
     return make
 
 
-@pytest.fixture(scope="session")
-def design_interfaces() -> dict[str, tuple[Declaration, tuple[str, ...]]]:
-    """Each top-level declaration in the design's Interfaces section, with its `Implements:` IDs."""
-    lines = DESIGN_FILE.read_text(encoding="utf-8").replace("\r\n", "\n").split("\n")
+def read_interfaces(design_file: Path) -> dict[str, tuple[Declaration, tuple[str, ...]]]:
+    """Return each top-level declaration in a design's Interfaces section, with its `Implements:` IDs."""
+    lines = design_file.read_text(encoding="utf-8").replace("\r\n", "\n").split("\n")
     index = lines.index("## Interfaces") + 1
     pending: tuple[str, ...] = ()
     declarations: dict[str, tuple[Declaration, tuple[str, ...]]] = {}
@@ -55,3 +54,15 @@ def design_interfaces() -> dict[str, tuple[Declaration, tuple[str, ...]]]:
             index = end
         index += 1
     return declarations
+
+
+@pytest.fixture(scope="session")
+def design_interfaces() -> dict[str, tuple[Declaration, tuple[str, ...]]]:
+    """Each top-level declaration in the drift-detector-core design's Interfaces section."""
+    return read_interfaces(DESIGN_FILE)
+
+
+@pytest.fixture(scope="session")
+def mcp_server_design_interfaces() -> dict[str, tuple[Declaration, tuple[str, ...]]]:
+    """Each top-level declaration in the mcp-server design's Interfaces section."""
+    return read_interfaces(REPOSITORY_ROOT / ".kiro" / "specs" / "mcp-server" / "design.md")

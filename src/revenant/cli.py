@@ -13,8 +13,7 @@ from typing import Annotated, NoReturn
 
 import typer
 
-from revenant.engine import find_fix_plan, scan_project
-from revenant.fixes.applying import ApplyError, apply_fix_plan
+from revenant.engine import FixRefused, fix_finding, scan_project
 from revenant.graveyard.page import render_static_page
 from revenant.models import Direction, FixProposal, ScanError, Status
 from revenant.report.json_report import render_json
@@ -75,26 +74,17 @@ def fix(
 ) -> None:
     """Print the fix for one HAUNTED finding. With --apply, write it to its file."""
     chosen = _parse_direction(direction)
-    result = scan_project(path)
-    if result.report.errors:
-        _print_errors(result.report.errors)
-        raise typer.Exit(EXIT_TOOL_ERROR)
-    finding = next((item for item in result.report.findings if item.id == finding_id), None)
-    if finding is None:
-        _refuse(f"no finding has the ID `{finding_id}`. Run `revenant scan` to list the IDs.")
-    if finding.status is not Status.HAUNTED:
-        _refuse(f"`{finding_id}` is {finding.status.value}, and only HAUNTED findings have a fix.")
-    plan = find_fix_plan(result, finding_id, chosen)
-    if plan is None:
-        _refuse(f"no {chosen.value} fix is available for `{finding_id}`. {finding.hint or ''}".rstrip())
+    try:
+        plan = fix_finding(path, finding_id, chosen, apply)
+    except FixRefused as refused:
+        if refused.errors:
+            _print_errors(refused.errors)
+            raise typer.Exit(EXIT_TOOL_ERROR) from refused
+        _refuse(str(refused))
     if not apply:
         sys.stdout.buffer.write(_fix_text(plan.proposal).encode("utf-8"))
         sys.stdout.flush()
         return
-    try:
-        apply_fix_plan(path, plan)
-    except ApplyError as error:
-        _refuse(str(error))
     typer.echo(plan.proposal.target_file)
 
 

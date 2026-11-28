@@ -10,7 +10,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from revenant import engine
-from revenant.engine import find_fix_plan, requirement_titles, scan_project
+from revenant.engine import FixRefused, find_fix_plan, fix_finding, requirement_titles, scan_project
 from revenant.fixes.proposals import FixError
 from revenant.models import Direction, ErrorKind, FindingKind, FixPlan, FixProposal, Location, Report, Requirement, ScanResult, Spec, Status, Summary, WarningKind
 from revenant.report.json_report import render_json
@@ -167,6 +167,75 @@ def test_scan_project_matches_its_design_declaration_and_carries_its_design_ids(
     assert ast.unparse(implemented.args) == ast.unparse(declared.args)
     assert ast.unparse(implemented.returns) == ast.unparse(declared.returns)  # type: ignore[arg-type]
     assert vars(scan_project_function)[REQUIREMENTS_ATTRIBUTE] == tuple(f"drift-detector-core/{requirement_id}" for requirement_id in design_ids)
+
+
+DRIFTED_CODE = 'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\ndef add_candy(name: str, count: int = 10) -> None:\n    pass\n'
+FIX_FINDING_ID = "candy-ledger/REQ-2.1/add_candy"
+
+
+def test_fix_finding_without_apply_returns_the_code_plan_and_writes_nothing(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=DRIFTED_CODE)
+    before = digests(root)
+    plan = fix_finding(root, FIX_FINDING_ID, Direction.CODE, apply=False)
+    assert plan.proposal.target_file == "candy_ledger/routes.py"
+    assert "+def add_candy(name: str, count: int = 1) -> None:" in plan.proposal.diff
+    assert digests(root) == before
+
+
+def test_fix_finding_with_apply_writes_the_patched_text_and_a_fresh_scan_is_alive(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=DRIFTED_CODE)
+    plan = fix_finding(root, FIX_FINDING_ID, Direction.CODE, apply=True)
+    assert (root / plan.proposal.target_file).read_text(encoding="utf-8") == plan.patched_text
+    rescan = scan_project(root).report
+    assert rescan.summary.haunted == 0 and rescan.summary.alive == 1
+
+
+def test_fix_finding_refuses_an_unknown_id_and_writes_nothing(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=DRIFTED_CODE)
+    before = digests(root)
+    with pytest.raises(FixRefused, match="no finding has the ID `candy-ledger/REQ-9/nothing`"):
+        fix_finding(root, "candy-ledger/REQ-9/nothing", Direction.CODE, apply=True)
+    assert digests(root) == before
+
+
+def test_fix_finding_refuses_a_finding_that_is_not_haunted(candy_project) -> None:  # type: ignore[no-untyped-def]
+    with pytest.raises(FixRefused, match="is ALIVE, and only HAUNTED findings have a fix"):
+        fix_finding(candy_project(), FIX_FINDING_ID, Direction.CODE, apply=True)
+
+
+def test_fix_finding_refuses_a_direction_without_a_proposal_and_gives_the_hint(candy_project) -> None:  # type: ignore[no-untyped-def]
+    design = "# Design Document\n\n## Interfaces\n\nImplements: REQ-2.1\n\n```python\nclass Candy(BaseModel):\n    name: str\n```\n"
+    code = 'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\nclass Candy:\n    pass\n'
+    root = candy_project(code=code, design=design)
+    with pytest.raises(FixRefused, match="no code fix is available for `candy-ledger/REQ-2.1/Candy`. No code proposal: `Candy` is not a model"):
+        fix_finding(root, "candy-ledger/REQ-2.1/Candy", Direction.CODE, apply=False)
+
+
+def test_fix_finding_refuses_when_the_scan_has_errors_and_carries_them(candy_project) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=DRIFTED_CODE, design="## Interfaces\n\nImplements: REQ-2.1\n\n```python\ndef add_candy(:\n```\n")
+    with pytest.raises(FixRefused) as refused:
+        fix_finding(root, FIX_FINDING_ID, Direction.CODE, apply=True)
+    assert len(refused.value.errors) >= 1
+    assert str(refused.value) == "the scan reports errors, so no fix is offered."
+
+
+def test_fix_finding_refuses_when_the_write_fails(candy_project, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
+    root = candy_project(code=DRIFTED_CODE)
+
+    def refuse_write(project_root: Path, plan: FixPlan) -> Path:
+        raise engine.ApplyError("candy_ledger/routes.py changed after the scan. Scan again, then apply the new fix.")
+
+    monkeypatch.setattr(engine, "apply_fix_plan", refuse_write)
+    with pytest.raises(FixRefused, match="changed after the scan"):
+        fix_finding(root, FIX_FINDING_ID, Direction.CODE, apply=True)
+
+
+def test_fix_finding_matches_its_design_declaration_and_carries_its_design_ids(mcp_server_design_interfaces) -> None:  # type: ignore[no-untyped-def]
+    declared, design_ids = mcp_server_design_interfaces["fix_finding"]
+    implemented = next(node for node in ast.parse((REPOSITORY_ROOT / "src/revenant/engine.py").read_text(encoding="utf-8")).body if isinstance(node, ast.FunctionDef) and node.name == "fix_finding")
+    assert ast.unparse(implemented.args) == ast.unparse(declared.args)
+    assert ast.unparse(implemented.returns) == ast.unparse(declared.returns)  # type: ignore[arg-type]
+    assert vars(fix_finding)[REQUIREMENTS_ATTRIBUTE] == tuple(f"mcp-server/{requirement_id}" for requirement_id in design_ids)
 
 
 def test_a_declaration_without_code_is_dead_and_counted_in_the_summary(candy_project) -> None:  # type: ignore[no-untyped-def]
