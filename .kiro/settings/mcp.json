@@ -1,7 +1,7 @@
 {
   "mcpServers": {
     "revenant": {
-      "command": "C:\\Users\\vish9\\Documents\\Projects\\Revenant\\.venv\\Scripts\\revenant.exe",
+      "command": ".venv\\Scripts\\revenant.exe",
       "args": ["mcp"],
       "disabled": false,
       "autoApprove": ["revenant_scan"]
