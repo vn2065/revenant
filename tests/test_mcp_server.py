@@ -179,6 +179,27 @@ async def _talk_to_server(project: Path, missing: Path, arguments: list[str]) ->
     }
 
 
+MCP_CONFIG = REPOSITORY_ROOT / ".kiro" / "settings" / "mcp.json"
+
+
+def _revenant_server() -> dict[str, object]:
+    servers = json.loads(MCP_CONFIG.read_text(encoding="utf-8"))["mcpServers"]
+    return servers["revenant"]
+
+
+@implements("mcp-server/REQ-6.1")
+def test_the_workspace_config_runs_revenant_mcp_as_the_revenant_server() -> None:
+    server = _revenant_server()
+    assert Path(str(server["command"])).stem == "revenant"
+    assert server["args"] == ["mcp"]
+    assert server["disabled"] is False
+
+
+@implements("mcp-server/REQ-6.2")
+def test_only_the_scan_tool_is_auto_approved() -> None:
+    assert _revenant_server()["autoApprove"] == ["revenant_scan"]
+
+
 @pytest.mark.parametrize("arguments", [["-c", STDIO_SERVER], ["-m", "revenant", "mcp"]], ids=["run_stdio", "revenant-mcp-command"])
 def test_a_client_drives_the_stdio_server_through_every_tool(candy_project, tmp_path: Path, arguments: list[str]) -> None:  # type: ignore[no-untyped-def]
     root = candy_project(code=DRIFTED_CODE)

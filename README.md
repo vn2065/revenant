@@ -53,6 +53,12 @@ revenant fix <finding-id> --direction code --apply   # or --direction spec
 revenant graveyard path/to/project     # live graveyard on http://127.0.0.1:8666, follows your edits
 ```
 
+### Kiro's agent (MCP)
+
+`revenant mcp` serves two tools over stdio: `revenant_scan(path)` returns the JSON report, and `revenant_fix(finding_id, direction, apply, path)` returns the diff and writes it only when `apply` is true. Install the extra with `pip install -e ".[mcp]"`.
+
+This repository's `.kiro/settings/mcp.json` starts the server from an absolute path to this author's virtual environment. **Edit `command` to point at your own `revenant` executable** (for example `<clone>\.venv\Scripts\revenant.exe`, or just `revenant` if it is on your PATH). Kiro auto-approves `revenant_scan` only, so it asks before each `revenant_fix`.
+
 ### Linking code to the spec
 
 Revenant reads Kiro's own spec format. Requirement IDs come from Kiro's numbering (`Requirement 3`, criterion 1 → `REQ-3.1`). `design.md` declares interfaces under `## Interfaces`, each Python block preceded by `Implements: REQ-x`. Code is linked with a decorator or a comment:
@@ -77,7 +83,7 @@ Open the page, click the glowing `eat_candy` stone, choose **Update spec**, and 
 
 Revenant was built spec-first in Kiro, and it watches its own specs: `revenant scan .` on this repository reports every interface ALIVE.
 
-- **4 specs** in `.kiro/specs`: `drift-detector-core` (22 requirements), `spec-graveyard` (21), `contracts` (8) and `drift-detector-hardening` (4, planned work).
+- **5 specs** in `.kiro/specs`: `drift-detector-core` (22 requirements), `spec-graveyard` (21), `contracts` (8), `mcp-server` (7) and `drift-detector-hardening` (4, planned work).
 - **5 steering docs** in `.kiro/steering`: product, tech, structure, examples (protects the seeded drift from being "fixed"), and a progress-and-decisions log that every session reads first.
 - **1 agent hook**: `revenant-scan-on-save` runs Revenant on every save of a Python or spec file.
 - **1,554 tests**, with warnings treated as errors: unit, property-based (Hypothesis) and browser tests (Playwright).
