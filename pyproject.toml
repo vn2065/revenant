@@ -19,6 +19,9 @@ graveyard = [
     "fastapi>=0.110",
     "uvicorn>=0.30",
 ]
+mcp = [
+    "mcp>=1.30,<2",
+]
 dev = [
     "pytest>=8",
     "hypothesis>=6.100",
@@ -26,6 +29,7 @@ dev = [
     "uvicorn>=0.30",
     "playwright>=1.50",
     "httpx2>=2.16",
+    "mcp>=1.30,<2",
 ]
 
 [project.scripts]

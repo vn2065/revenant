@@ -149,6 +149,7 @@ def test_this_repositorys_specs_load_without_errors(design_interfaces) -> None: 
         ("contracts", 8, 4),
         ("drift-detector-core", 22, len(design_interfaces)),
         ("drift-detector-hardening", 4, 0),
+        ("mcp-server", 7, 6),
         ("spec-graveyard", 21, 8),
     ]
 

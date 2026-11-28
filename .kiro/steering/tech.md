@@ -78,4 +78,5 @@ Keep dependencies minimal. Every new dependency needs a one-line justification i
 - `playwright` (dev): drives the installed Microsoft Edge (`channel="msedge"`) for the graveyard browser tests (`pytest -m browser`). The `revenant` package does not depend on it.
 - `fastapi` (`graveyard` extra, and dev): serves the live graveyard (`revenant graveyard`), runs the `examples/candy_ledger` sample app, and lets a test check that `@implements` leaves its endpoints intact. The core `revenant` package does not depend on it.
 - `uvicorn` (`graveyard` extra, and dev): runs the live graveyard's server on 127.0.0.1. Imported only when `revenant graveyard` runs.
+- `mcp` (`mcp` extra, and dev): the Model Context Protocol SDK. `revenant mcp` serves `revenant_scan` and `revenant_fix` over stdio with its `FastMCP` class. Pinned to 1.x (`>=1.30,<2`) because 2.x renamed `FastMCP` to `MCPServer`. Imported only by `mcp_server.py`, which the CLI loads when `revenant mcp` runs.
 

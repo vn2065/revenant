@@ -19,7 +19,8 @@ src/
     project.py      # find specs and Python files; read files (the only file reads on the detection path)
     engine.py       # run a scan end to end; the public Python entry point
     runtime.py      # tiny runtime module with the @implements decorator
-    cli.py          # Typer entry point: revenant scan, revenant fix
+    cli.py          # Typer entry point: revenant scan, revenant fix, revenant mcp
+    mcp_server.py   # MCP server (optional mcp extra): revenant_scan and revenant_fix tools over stdio
 examples/
   candy_ledger/     # small FastAPI sample app, the demo target; drift is seeded on the haunted branch
     .kiro/specs/    # its own Kiro specs
