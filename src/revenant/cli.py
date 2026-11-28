@@ -18,6 +18,7 @@ from revenant.graveyard.page import render_static_page
 from revenant.models import Direction, FixProposal, ScanError, Status
 from revenant.report.json_report import render_json
 from revenant.report.markdown_report import render_markdown
+from revenant.runtime import implements
 
 app = typer.Typer(
     name="revenant",
@@ -102,6 +103,19 @@ def graveyard(
         serve(path, port)
     except PortInUseError as error:
         _refuse(str(error))
+
+
+@app.command(name="mcp")
+@implements("mcp-server/REQ-1.3")
+def mcp_command() -> None:
+    """Serve Revenant's two tools, revenant_scan and revenant_fix, over stdio for Kiro and other MCP clients."""
+    try:
+        from revenant.mcp_server import run_stdio
+    except ModuleNotFoundError as error:
+        if (error.name or "").split(".")[0] != "mcp":
+            raise
+        _refuse('the MCP server needs the mcp extra. Install it with: pip install "revenant[mcp]"')
+    run_stdio()
 
 
 def _parse_direction(text: str) -> Direction:

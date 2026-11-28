@@ -157,9 +157,9 @@ def test_the_server_offers_exactly_the_two_tools() -> None:
 STDIO_SERVER = "from revenant.mcp_server import run_stdio; run_stdio()"
 
 
-async def _talk_to_server(project: Path, missing: Path) -> dict[str, object]:
+async def _talk_to_server(project: Path, missing: Path, arguments: list[str]) -> dict[str, object]:
     """Start the server as a subprocess and make each call a client would make. Return the results."""
-    parameters = StdioServerParameters(command=sys.executable, args=["-c", STDIO_SERVER])
+    parameters = StdioServerParameters(command=sys.executable, args=arguments)
     async with stdio_client(parameters) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
@@ -179,10 +179,11 @@ async def _talk_to_server(project: Path, missing: Path) -> dict[str, object]:
     }
 
 
-def test_a_client_drives_the_stdio_server_through_every_tool(candy_project, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+@pytest.mark.parametrize("arguments", [["-c", STDIO_SERVER], ["-m", "revenant", "mcp"]], ids=["run_stdio", "revenant-mcp-command"])
+def test_a_client_drives_the_stdio_server_through_every_tool(candy_project, tmp_path: Path, arguments: list[str]) -> None:  # type: ignore[no-untyped-def]
     root = candy_project(code=DRIFTED_CODE)
     expected_scan = revenant_scan(str(root))
-    outcome = asyncio.run(asyncio.wait_for(_talk_to_server(root, tmp_path / "not-here"), timeout=120))
+    outcome = asyncio.run(asyncio.wait_for(_talk_to_server(root, tmp_path / "not-here", arguments), timeout=120))
     assert outcome["names"] == ["revenant_fix", "revenant_scan"]
     assert outcome["scan"] == (False, expected_scan)
     preview_error, preview_text = outcome["preview"]  # type: ignore[misc]
@@ -196,7 +197,7 @@ def test_a_client_drives_the_stdio_server_through_every_tool(candy_project, tmp_
     assert missing_error is True and "is not a folder" in missing_text
 
 
-@pytest.mark.parametrize(("name", "module_file"), [("build_server", "mcp_server.py"), ("run_stdio", "mcp_server.py"), ("revenant_scan", "mcp_server.py"), ("revenant_fix", "mcp_server.py")])
+@pytest.mark.parametrize(("name", "module_file"), [("build_server", "mcp_server.py"), ("run_stdio", "mcp_server.py"), ("revenant_scan", "mcp_server.py"), ("revenant_fix", "mcp_server.py"), ("mcp_command", "cli.py")])
 def test_function_matches_its_design_declaration_and_carries_its_design_ids(name: str, module_file: str, mcp_server_design_interfaces) -> None:  # type: ignore[no-untyped-def]
     declared, design_ids = mcp_server_design_interfaces[name]
     tree = ast.parse((REPOSITORY_ROOT / "src" / "revenant" / module_file).read_text(encoding="utf-8"))

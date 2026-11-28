@@ -28,6 +28,28 @@ def test_help_lists_scan_and_fix() -> None:
     assert "fix" in result.output
 
 
+def test_the_mcp_command_is_listed_in_help_and_explains_its_two_tools() -> None:
+    assert "mcp" in runner.invoke(app, ["--help"]).output
+    result = runner.invoke(app, ["mcp", "--help"])
+    assert result.exit_code == 0
+    assert "revenant_scan" in result.output and "revenant_fix" in result.output
+
+
+def test_without_the_mcp_package_the_command_names_the_extra_and_exits_two() -> None:
+    code = "import sys; sys.modules['mcp'] = None; from revenant.cli import app; app(['mcp'], prog_name='revenant')"
+    completed = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    assert completed.returncode == 2
+    assert completed.stdout == ""
+    assert 'the MCP server needs the mcp extra. Install it with: pip install "revenant[mcp]"' in completed.stderr
+
+
+def test_the_core_commands_run_without_the_mcp_package() -> None:
+    code = "import sys; sys.modules['mcp'] = None; from revenant.cli import app; app(['--help'], prog_name='revenant')"
+    completed = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    assert completed.returncode == 0
+    assert "scan" in completed.stdout
+
+
 def test_module_entry_point_runs_the_cli() -> None:
     completed = subprocess.run([sys.executable, "-m", "revenant", "--help"], capture_output=True, text=True, check=False)
 
