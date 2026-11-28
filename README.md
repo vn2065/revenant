@@ -57,7 +57,7 @@ revenant graveyard path/to/project     # live graveyard on http://127.0.0.1:8666
 
 `revenant mcp` serves two tools over stdio: `revenant_scan(path)` returns the JSON report, and `revenant_fix(finding_id, direction, apply, path)` returns the diff and writes it only when `apply` is true. Install the extra with `pip install -e ".[mcp]"`.
 
-This repository's `.kiro/settings/mcp.json` starts the server from an absolute path to this author's virtual environment. **Edit `command` to point at your own `revenant` executable** (for example `<clone>\.venv\Scripts\revenant.exe`, or just `revenant` if it is on your PATH). Kiro auto-approves `revenant_scan` only, so it asks before each `revenant_fix`.
+This repository's `.kiro/settings/mcp.json` starts the server from `.venv\Scripts\revenant.exe`, relative to the project folder. Kiro auto-approves `revenant_scan` only, so it asks before each `revenant_fix`.
 
 ### Linking code to the spec
 

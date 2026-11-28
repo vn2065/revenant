@@ -7,7 +7,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 ## Current status
 
-- mcp-server is done (`.kiro/specs/mcp-server`, tasks 1 to 8): `revenant mcp` serves `revenant_scan` and `revenant_fix` over stdio, from the optional `mcp` extra. Kiro connects to it through `.kiro/settings/mcp.json`, which names this machine's venv by absolute path.
+- mcp-server is done (`.kiro/specs/mcp-server`, tasks 1 to 8): `revenant mcp` serves `revenant_scan` and `revenant_fix` over stdio, from the optional `mcp` extra. Kiro connects to it through `.kiro/settings/mcp.json`, which runs `.venv\Scripts\revenant.exe` relative to the project folder.
 - Slice 1 is done (tasks 1.1 to 1.14). Task 2, the save hook, is done. Its trigger is not yet verified (see Next).
 - Slice 2 is done (tasks 3.1 to 3.12), a day ahead of its Nov 16 target. The Slice 2 spec update is committed as 6024ac0, and its amendment (Requirement 19, wording changes) as 11764b0. Its one mutation run (10 faults on the trailing-comment logic) is recorded in the 3.12 log row.
 - Slice 3 is done (tasks 4.1 to 4.7). Its demo ran on a temporary copy of candy_ledger, and its mutation run over `code_scanner/` and `fixes/` caught all 12 faults.
@@ -24,7 +24,9 @@ This file is the project memory. Update it in the same commit as each task: add 
 
 | Commit | Task | Result |
 | --- | --- | --- |
-| pending | Housekeeping | `docs/revenant.html` regenerated with `revenant scan . --format html` (written through `cmd` so the bytes are the CLI's own): ALIVE 109 in place of 100, with the mcp-server section. Two runs give identical bytes |
+| pending | Housekeeping | README: the note to edit the MCP `command` path is gone, because the config now uses a relative path |
+| cb80431 | Housekeeping | `.kiro/settings/mcp.json` uses the relative command `.venv\Scripts\revenant.exe` (edited by the user). Kiro restarted the server from the project folder, and `revenant_scan` on examples/candy_ledger returned 8 ALIVE from chat |
+| 3979498 | Housekeeping | `docs/revenant.html` regenerated with `revenant scan . --format html` (written through `cmd` so the bytes are the CLI's own): ALIVE 109 in place of 100, with the mcp-server section. Two runs give identical bytes |
 | 94f7b96 | Housekeeping | Checkboxes: mcp-server tasks 1 to 8; the parent tasks of drift-detector-core (1, 3, 4, 5, 6) and spec-graveyard (1, 2, 3), whose subtasks are all done. spec-graveyard task 4 stays open, because 4.4 (browser matrix) is not done |
 | bc7fe36 | Task 8 | mcp-server 8: `test_the_repository_scan_has_no_drift_and_no_untraced_mcp_server_requirement` (Requirements 7.1, 7.2). Repository scan: ALIVE 109, HAUNTED 0, DEAD 0, GHOST 0, UNTRACED 23, exit 0, no `mcp-server/` ID untraced. Demo through Kiro's own MCP connection: a temporary copy of candy_ledger with `eat_candy`'s default changed to 2 gave one HAUNTED finding from `revenant_scan`; `revenant_fix` with `direction=code, apply=true` wrote it; the rescan was ALIVE 8 only with exit 0, and `routes.py` was byte-identical to the example's |
 | a187a36 | Task 7 | mcp-server 7: `.kiro/settings/mcp.json` (written by the user; the agent's file tool is not allowed to write `.kiro/settings`) runs `revenant mcp` from the venv's `revenant.exe` by absolute path and auto-approves `revenant_scan` only. Kiro connected and listed both tools, and `revenant_scan` ran from chat on examples/candy_ledger (8 ALIVE). The relative path `.venv\Scripts\revenant.exe` was not tried, because the agent cannot edit the file, so the absolute path stays and README says to edit `command`. Tests read the file (Requirements 6.1, 6.2) |
@@ -293,7 +295,7 @@ This file is the project memory. Update it in the same commit as each task: add 
 - **Writing is opt-in twice.** `apply` defaults to false, and `.kiro/settings/mcp.json` auto-approves only `revenant_scan`.
 - **`engine.fix_finding` is the one fix path.** `revenant fix` calls it. `FixRefused.errors` carries the scan errors, so the command prints what it printed before.
 - **Standard output carries only protocol messages.** The stdio round-trip test fails if anything else reaches it.
-- **Config names this machine's venv executable by absolute path.** `revenant` is not on PATH here, and Kiro's docs say the command must be on PATH without mentioning relative paths. Another machine needs its own path, or a user-level config.
+- **Config uses the relative path `.venv\Scripts\revenant.exe`.** Kiro starts the server from the project folder, so the committed file works on any clone set up with the documented venv. Checked: after the change Kiro restarted the server as `.venv\Scripts\revenant.exe mcp`, and `revenant_scan` answered from chat. The absolute path was used before that check.
 
 ## spec-graveyard decisions (answers recorded in its requirements.md)
 

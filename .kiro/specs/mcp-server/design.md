@@ -16,7 +16,7 @@ The `mcp` library is imported only by `src/revenant/mcp_server.py`. The CLI impo
 - **`fix_finding` is the single fix path.** `revenant fix` calls it and then prints the same text as before. Reason: the requirement that the two agree is only testable if they share the code. `FixRefused` carries the scan's errors, so the command prints them as it did before.
 - **Standard output belongs to the protocol.** Nothing on the server's path prints. Logs go to standard error. The stdio round-trip test fails if a stray line reaches standard output.
 - **Tools are synchronous.** `FastMCP` runs a synchronous tool on the server's event loop, so one call runs at a time. Reason: this is a single-user local server, and calls are not concurrent.
-- **Config uses the venv's executable path.** `revenant` is not on PATH on this machine, and Kiro documents that the `command` must resolve on PATH without mentioning relative paths. The workspace config therefore names `.venv\Scripts\revenant.exe` by absolute path. Reason: it works here. Another machine needs its own path, or the `revenant` command on PATH, in its user-level config.
+- **Config uses the venv's executable by a relative path.** `revenant` is not on PATH on this machine, so the workspace config runs `.venv\Scripts\revenant.exe`. Kiro starts the server from the project folder, so the relative path resolves there (checked in Kiro IDE). Reason: the committed file works on any clone set up with the documented venv.
 
 ## Architecture
 
