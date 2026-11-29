@@ -1,4 +1,5 @@
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -14,6 +15,14 @@ CHANGED_CODE = 'from revenant.runtime import implements\n\n\n@implements("REQ-2.
 RENAMED_CODE = 'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\ndef add(name: str, count: int = 1) -> None:\n    pass\n'
 MATCHING_CODE = 'from revenant.runtime import implements\n\n\n@implements("REQ-2.1")\ndef add_candy(name: str, count: int = 1) -> None:\n    pass\n'
 FIX_ID = "candy-ledger/REQ-2.1/add_candy"
+
+
+ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def plain(text: str) -> str:
+    """Return `text` without ANSI colour codes. Typer colours its error box when it detects a CI runner."""
+    return ANSI_ESCAPE.sub("", text)
 
 
 def digests(root: Path) -> dict[str, bytes]:
@@ -90,7 +99,7 @@ def test_unknown_or_empty_fail_on_values_are_usage_errors(candy_project, value: 
     result = runner.invoke(app, ["scan", str(candy_project()), "--fail-on", value])
 
     assert result.exit_code == 2
-    assert "--fail-on" in result.output
+    assert "--fail-on" in plain(result.output)
 
 
 def test_format_json_prints_the_json_report_and_exits_zero_for_a_matching_project(candy_project) -> None:  # type: ignore[no-untyped-def]
@@ -427,7 +436,7 @@ def test_a_missing_or_unknown_direction_is_a_usage_error(candy_project, argument
     result = runner.invoke(app, ["fix", FIX_ID, *arguments, "--path", str(candy_project(code=CHANGED_CODE))])
 
     assert result.exit_code == 2
-    assert "--direction" in result.output
+    assert "--direction" in plain(result.output)
 
 
 def test_scan_errors_stop_the_fix_with_exit_two(candy_project) -> None:  # type: ignore[no-untyped-def]

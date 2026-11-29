@@ -7,7 +7,7 @@ import json
 import re
 import sys
 import tomllib
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import pytest
 from mcp import ClientSession, StdioServerParameters
@@ -190,7 +190,7 @@ def _revenant_server() -> dict[str, object]:
 @implements("mcp-server/REQ-6.1")
 def test_the_workspace_config_runs_revenant_mcp_as_the_revenant_server() -> None:
     server = _revenant_server()
-    assert Path(str(server["command"])).stem == "revenant"
+    assert PureWindowsPath(str(server["command"])).stem == "revenant"  # the config names a Windows .exe, so read it as a Windows path on every OS
     assert server["args"] == ["mcp"]
     assert server["disabled"] is False
 
