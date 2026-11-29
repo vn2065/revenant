@@ -1,5 +1,11 @@
 # Revenant
 
+[![CI](https://github.com/vn2065/revenant/actions/workflows/ci.yml/badge.svg)](https://github.com/vn2065/revenant/actions/workflows/ci.yml)
+
+[Watch the trailer](https://youtu.be/NfHzx8OYNtA) · [Live demo](https://vn2065.github.io/revenant/)
+
+![The graveyard of the seeded demo project: two haunted stones, one dead stone and one ghost outside the fence](docs/graveyard.png)
+
 **Living specs for Kiro.** Your specs died. Revenant brings them back.
 
 AI agents treat a Kiro spec as the truth. But specs drift: a teammate edits the code, a vibe-mode change lands, nobody touches `design.md`, and the next agent faithfully rebuilds the past. Revenant finds every place where your Kiro spec and your Python code disagree, shows it as a graveyard, and fixes it in either direction with one click.
@@ -44,6 +50,7 @@ The criterion text is read from `requirements.md` only when a contract fails, so
 Requires Python 3.11 or later.
 
 ```bash
+git clone https://github.com/vn2065/revenant && cd revenant
 pip install -e ".[graveyard]"        # the core needs only pydantic and typer; the extra adds the live graveyard
 
 revenant scan path/to/project          # Markdown report; exit 0 clean, 1 drift, 2 tool error
