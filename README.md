@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/vn2065/revenant/actions/workflows/ci.yml/badge.svg)](https://github.com/vn2065/revenant/actions/workflows/ci.yml)
 
-[Watch the trailer](https://youtu.be/NfHzx8OYNtA) · [Live demo](https://vn2065.github.io/revenant/)
+[Watch the trailer](https://youtu.be/WsCetKpXAdo) · [Live demo](https://vn2065.github.io/revenant/)
 
 ![The graveyard of the seeded demo project: two haunted stones, one dead stone and one ghost outside the fence](docs/graveyard.png)
 
